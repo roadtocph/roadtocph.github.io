@@ -606,6 +606,13 @@ td textarea[data-f="notes"] { display: block; width: 100%; min-width: 180px; min
 .ci-badge.easy { background: #c9660a; }
 .ci-badge.rest { background: #b8281c; }
 .ci-why { font-size: var(--text-sm); color: var(--color-muted); flex: 1 1 220px; }
+.ci-adjust { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; margin-top: var(--space-md); }
+.ci-adjust .ci-why { flex: 0 0 auto; }
+.ci-plan { display: grid; gap: 6px; margin-top: var(--space-md); }
+.ci-change { display: grid; grid-template-columns: 58px minmax(0,1fr); gap: 10px; align-items: baseline; padding: 10px 14px; border-radius: 14px; background: var(--surface-row); font-size: var(--text-sm); }
+.ci-change small { font: 600 0.66rem var(--font-mono); text-transform: uppercase; color: var(--color-muted); }
+.ci-change s { display: block; color: var(--color-muted); }
+.ci-change b { display: block; }
 .road { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(132px, 1fr); gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .road button { border: 0; cursor: pointer; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 22px; background: var(--surface-row); color: var(--color-ink); font: inherit; }
 .road small { font: 600 0.6rem var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-muted); }
@@ -1878,9 +1885,9 @@ function renderZoneTables(){
         <div class="empty-note" style="margin-top:-6px;">Source: ${ftp.src}.</div>
         ${table(
           row('Recovery', `under ${Math.round(F*0.55)} W`, 'Spinning. Legs barely working.') +
-          row('Z2 endurance', W(0.56,0.75), '<b>Almost all your rides for now.</b> Steady, can talk, Do not creep above.') +
-          row('Z3 tempo', W(0.76,0.90), 'Comfortably hard. Short blocks only (10–12min),') +
-          row('Sweet spot', W(0.88,0.94), 'Hard but controlled. 2–3 blocks of 12–15min,') +
+          row('Z2 endurance', W(0.56,0.75), '<b>Almost all your rides for now.</b> Steady, can talk. Do not go harder.') +
+          row('Z3 tempo', W(0.76,0.90), 'Comfortably hard. Short blocks only (10–12min).') +
+          row('Sweet spot', W(0.88,0.94), 'Hard but controlled. 2–3 blocks of 12–15min.') +
           row('Z4 threshold', W(0.91,1.05), 'Hard, short sentences only. Only when your plan has it.') +
           row('Z5 VO2', W(1.06,1.20), 'Very hard, 3–5min reps.') +
           row('Race power', `${raceBikeRange().lo}–${raceBikeRange().hi} W`, (()=>{ const t = raceBikeTarget(), sp = bikeSplitForWatts('nico', t); return `Your average for the bike leg. It needs an FTP of about ${Math.round(t/0.75)} W (riding at 75%)${sp ? ` and gives a bike split of about ${fmtHMS(sp)}` : ''}. Change the target on the Progress page.`; })())
@@ -2030,6 +2037,8 @@ function getForecast(who){
     const parts = splitParts(who);
     const goalSeconds = Object.values(parts).reduce((a,b)=>a+b,0);
     if(fx) return { ready:true, compliance:c, factor:goalSeconds ? fx.today/goalSeconds : 1, goalSeconds, predictedSeconds:fx.today, parts, fitness:fx };
+    const est = nowSplits(z2Settings());
+    if(est && goalSeconds) return { ready:true, compliance:c, factor:est.total/goalSeconds, goalSeconds, predictedSeconds:est.total, parts, estimate:true };
   }
   if(c.total < MIN_SESSIONS_FOR_FORECAST) return { ready:false, compliance:c };
   const factor = 1 + (1-c.rate)*FORECAST_K;
@@ -3017,7 +3026,7 @@ function renderForecast(who){
     body.innerHTML = `<div class="empty-note">Mark at least ${MIN_SESSIONS_FOR_FORECAST} sessions done/missed in the Calendar below to unlock a forecast (logged so far: ${f.compliance.total}).</div>`;
     return;
   }
-  const pct = Math.round(f.compliance.rate*100);
+  const pct = Math.round((f.compliance.rate||0)*100);
   let splitsHtml = '';
   if(f.parts && f.goalSeconds){
     const p = f.parts, ns = f.fitness && f.fitness.splits;
@@ -3037,9 +3046,9 @@ function renderForecast(who){
       <div class="stat"><div class="label">Compliance</div><div class="value">${pct}%</div></div>
     </div>
     <div class="forecast-predicted">
-      <div class="label" style="font-size:var(--text-xs); color:var(--sub); ">${f.fitness ? 'If you raced today' : 'Estimated Finish Time'}</div>
+      <div class="label" style="font-size:var(--text-xs); color:var(--sub); ">${f.fitness || f.estimate ? 'If you raced today' : 'Estimated Finish Time'}</div>
       <div class="predicted-value">${f.predictedSeconds ? fmtHMS(f.predictedSeconds) : 'Set a goal time first'}</div>
-      ${f.goalSeconds ? `<div class="predicted-delta">${f.predictedSeconds<=f.goalSeconds ? 'On pace for goal ✓' : (fmtHMS(f.predictedSeconds-f.goalSeconds)+(f.fitness ? ' slower than goal' : ' slower than goal, based on consistency so far'))}</div>` : ''}
+      ${f.goalSeconds ? `<div class="predicted-delta">${f.predictedSeconds<=f.goalSeconds ? 'On pace for goal ✓' : (fmtHMS(f.predictedSeconds-f.goalSeconds)+(f.fitness || f.estimate ? ' slower than goal' : ' slower than goal, based on consistency so far'))}</div>` : ''}
     </div>
     ${splitsHtml}
 
@@ -3624,7 +3633,7 @@ function renderCheckin(){
   const full = !!(c.sick || (c.sleep && c.legs));
   const result = ()=>{ const v = checkinVerdict(c, ds); return `<span class="ci-badge ${v.k}">${v.t}</span><span class="ci-why">${v.why}</span>`; };
   if(full && !checkinEdit){
-    el.innerHTML = `<div class="ci-result">${result()}<button type="button" class="btn small" data-ci="edit">Change</button></div>`;
+    el.innerHTML = `<div class="ci-result">${result()}<button type="button" class="btn small" data-ci="edit">Change</button></div>${adjustHtml(ds, c)}`;
     return;
   }
   const picks = (key, opts)=> opts.map(([v,label])=>`<button type="button" class="pick ${c[key]===v?'on':''}" aria-pressed="${c[key]===v}" data-ci-key="${key}" data-ci-val="${v}">${label}</button>`).join('');
@@ -3635,7 +3644,7 @@ function renderCheckin(){
       <div class="ci-group"><span class="ci-q">Resting HR</span><input id="ci-rhr" inputmode="numeric" placeholder="optional" value="${c.rhr||''}" aria-label="Resting heart rate"></div>
       <button type="button" class="pick ${c.sick?'on':''}" aria-pressed="${!!c.sick}" data-ci="sick">Sick or pain</button>
     </div>
-    <div class="ci-result" id="ci-live">${full ? result()+'<button type="button" class="btn small" data-ci="done">Done</button>' : ''}</div>`;
+    <div class="ci-result" id="ci-live">${full ? result()+'<button type="button" class="btn small" data-ci="done">Done</button>' : ''}</div>${adjustHtml(ds, c)}`;
 }
 function setCheckin(patch){
   const ds = todayStr();
@@ -3647,13 +3656,126 @@ function setCheckin(patch){
 document.getElementById('checkin').addEventListener('click', e=>{
   const b = e.target.closest('button');
   if(!b) return;
-  if(b.dataset.ciKey){ setCheckin({ [b.dataset.ciKey]: b.dataset.ciVal }); renderCheckin(); }
+  if(b.dataset.ci==='preview' || b.dataset.ci==='cancel'){ ciPreview = b.dataset.ci==='preview'; renderCheckin(); }
+  else if(b.dataset.ci==='apply') applyAdjustment(todayStr());
+  else if(b.dataset.ci==='undo') undoAdjustment(todayStr());
+  else if(b.dataset.ciKey){ setCheckin({ [b.dataset.ciKey]: b.dataset.ciVal }); renderCheckin(); }
   else if(b.dataset.ci==='sick'){ setCheckin({ sick: !((DATA.nico.checkins||{})[todayStr()]||{}).sick }); renderCheckin(); }
   else { checkinEdit = b.dataset.ci==='edit'; renderCheckin(); }
 });
 document.getElementById('checkin').addEventListener('change', e=>{
   if(e.target.id==='ci-rhr'){ setCheckin({ rhr: parseInt(e.target.value,10) || '' }); renderCheckin(); }
 });
+
+let ciPreview = false;
+const ENDURANCE = ['swim','bike','run'];
+const isHardText = t => /hard|\d+x\d+(?:-\d+)?min|FTP|race[- ]power|@8|@9/i.test(t||'');
+const kmIn = t => { const m = String(t||'').match(/(\d+(?:\.\d+)?)\s?km\b/); return m ? +m[1] : 0; };
+function sessionMinutes(disc, text){
+  const w = buildWorkout(disc, text), head = w && w.head.match(/^(\d+)/);
+  return head ? +head[1] : Math.round(parseSessionMinutes(text));
+}
+function isKey(disc, text){
+  if(!text) return false;
+  const min = sessionMinutes(disc, text), km = kmIn(text);
+  if(isHardText(text)) return true;
+  if(disc==='bike') return min >= 150 || (!min && km >= 80);
+  if(disc==='run') return min >= 75 || (!min && km >= 16);
+  return false;
+}
+const dayKey = c => ENDURANCE.some(d=>isKey(d, c[d]));
+const dayHard = c => ENDURANCE.some(d=>isHardText(c[d]));
+const hasSessions = c => DISCS.some(d=>c[d]);
+function easyVersion(disc, text, cut){
+  if(!text || (cut >= 1 && !isHardText(text))) return text || '';
+  const min = sessionMinutes(disc, text), km = kmIn(text);
+  const size = min ? `${Math.min(min, Math.max(20, Math.round(min*cut/5)*5))}min` : km ? `${Math.max(1, Math.round(km*cut/5)*5)}km` : '';
+  if(disc==='bike') return size ? `Bike ${size} Z2` : 'Bike easy';
+  if(disc==='run') return !size ? 'Run easy' : /^Brick/.test(text) ? `Brick run ${size}` : `Run ${size} easy`;
+  return !size ? 'Swim easy' : size.endsWith('min') ? `Swim ${size} technique` : `Swim ${size} easy`;
+}
+const lighterGym = t => String(t||'').replace(/\b[34]x(?=\d)/g, '2x').replace(/^((?:Gym(?: [AB])?|Core) )[\d-]+min/, '$130min');
+const shortDay = ds => parseDate(ds).toLocaleDateString('en-GB', {weekday:'short', day:'numeric'}).replace(',', '');
+const daySummary = c => DISCS.filter(d=>c[d]).map(d=> d==='strength' ? shortTitle(c[d]) : plain(c[d])).join(' + ') || 'Rest';
+
+function weekAdjustment(ds){
+  const c = (DATA.nico.checkins || {})[ds] || {};
+  const v = checkinVerdict(c, ds);
+  const logged = x => !!(DATA.nico.completion[x] || DATA.nico.actuals[x]);
+  if(v.k==='go' || logged(ds) || ds === DATA.nico.race.date) return null;
+  const sunday = addDays(mondayOf(parseDate(ds)), 6), days = [];
+  for(let day = parseDate(ds); day <= sunday; day = addDays(day, 1)){
+    const x = dateObjToStr(day), before = Object.assign({}, EMPTY_DAY, getDayContent('nico', x));
+    days.push({ ds:x, open: x===ds || !logged(x), before, after:Object.assign({}, before), moved:false });
+  }
+  const now = days[0], next = days[1] && days[1].open ? days[1] : null;
+  const none = { swim:'', bike:'', run:'', strength:'' };
+  const soften = (day, cut)=> ENDURANCE.forEach(d=>{ day.after[d] = easyVersion(d, day.after[d], cut); });
+  let note = '';
+  const move = discs =>{
+    if(!discs.length) return;
+    const fits = days.filter((x,i)=> i >= 2 && x.open && ![i-1, i, i+1].some(j=> days[j] && j > 0 && dayKey(days[j].after)));
+    const to = fits.find(x=>!hasSessions(x.after)) || fits[0];
+    if(!to){ note = 'The hard or long session is not moved: there is no good day left this week.'; return; }
+    ENDURANCE.forEach(d=>{ to.after[d] = discs.includes(d) ? now.before[d] : ''; });
+    to.after.notes = now.before.notes;
+    to.moved = true;
+  };
+  if(c.sick){
+    Object.assign(now.after, none);
+    if(next) Object.assign(next.after, none);
+    days.slice(2).filter(x=>x.open).forEach(x=>{ soften(x, 1/2); x.after.strength = ''; });
+    note = 'Nothing is moved when you are sick. Start again only when you feel normal.';
+  } else if(v.k==='rest'){
+    Object.assign(now.after, none);
+    if(next) soften(next, dayKey(next.after) ? 1 : 2/3);
+    move(ENDURANCE.filter(d=>isKey(d, now.before[d])));
+  } else {
+    soften(now, 2/3);
+    now.after.strength = c.legs==='heavy' ? '' : lighterGym(now.after.strength);
+    if(next && c.legs==='heavy' && dayHard(next.after)) soften(next, 1);
+    move(ENDURANCE.filter(d=>isHardText(now.before[d])));
+  }
+  const changes = days.filter(x=> DISCS.some(d=>x.before[d] !== x.after[d]));
+  changes.forEach(x=>{
+    const own = x.moved ? `Moved from ${shortDay(ds)} after your check-in.` : `Changed after your check-in. Planned was: ${daySummary(x.before)}.`;
+    x.after.notes = x.moved && x.after.notes ? `${own} ${x.after.notes}` : own;
+  });
+  return { changes, note };
+}
+function refreshPlan(){
+  renderCalendar('nico'); renderForecast('nico'); renderOverview(); renderThisWeek(); renderWeeklyLoad('nico'); renderCheckin();
+}
+function applyAdjustment(ds){
+  const plan = weekAdjustment(ds);
+  if(!plan || !plan.changes.length) return;
+  const own = DATA.nico.calendarOverrides, undo = {};
+  plan.changes.forEach(x=>{ undo[x.ds] = { prev: own[x.ds] ? Object.assign({}, own[x.ds]) : null, set: x.after }; own[x.ds] = Object.assign({}, x.after); });
+  DATA.nico.checkins[ds].undo = undo;
+  ciPreview = false;
+  saveData();
+  refreshPlan();
+}
+function undoAdjustment(ds){
+  const own = DATA.nico.calendarOverrides, undo = DATA.nico.checkins[ds].undo || {};
+  for(const [x, u] of Object.entries(undo)){
+    if(JSON.stringify(own[x]) !== JSON.stringify(u.set)) continue;
+    if(u.prev) own[x] = u.prev; else delete own[x];
+  }
+  delete DATA.nico.checkins[ds].undo;
+  saveData();
+  refreshPlan();
+}
+function adjustHtml(ds, c){
+  const btn = (act, label, cls='')=> `<button type="button" class="btn ${cls}" data-ci="${act}">${label}</button>`;
+  if(c.undo) return `<div class="ci-adjust"><span class="ci-why">Agenda adjusted.</span>${btn('undo','Undo','small')}</div>`;
+  const plan = (c.sick || (c.sleep && c.legs)) && weekAdjustment(ds);
+  if(!plan) return '';
+  if(!plan.changes.length) return `<p class="ci-why">${plan.note || 'Nothing in your agenda needs to change.'}</p>`;
+  if(!ciPreview) return `<div class="ci-adjust">${btn('preview','Adjust my agenda','primary')}</div>`;
+  const rows = plan.changes.map(x=>`<div class="ci-change"><small>${shortDay(x.ds)}</small><span><s>${workoutEsc(daySummary(x.before))}</s><b>${workoutEsc(daySummary(x.after))}</b></span></div>`).join('');
+  return `<div class="ci-plan">${rows}</div>${plan.note ? `<p class="ci-why">${plan.note}</p>` : ''}<div class="ci-adjust">${btn('apply','Apply','primary')}${btn('cancel','Cancel')}</div>`;
+}
 
 function resultMinutes(text){
   const m = String(text).match(/(\d{1,3}):(\d{2})(?::(\d{2}))?/);
