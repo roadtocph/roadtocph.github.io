@@ -868,6 +868,20 @@ html.intro-colour, html.intro-colour body { background: #ee5a1e; }
 .confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .confetti i { position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 3px; animation: fall 3s cubic-bezier(.3,.4,.6,1) both; }
 @keyframes fall { to { translate: var(--x) 108vh; rotate: var(--r); } }
+html.welcoming, html.welcoming body { height: 100%; min-height: 0; overflow: hidden; overscroll-behavior: none; }
+html.welcoming body > :not(.welcome) { display: none !important; }
+.welcome { overscroll-behavior: none; }
+@media (min-height: 500px) { .welcome.at-hello { touch-action: none; } }
+
+@media (max-width: 34rem) { .choices.compact { gap: 8px; } .welcome .choices.compact .choice > span { min-height: 0; padding: 12px 14px; gap: 2px; border-radius: 20px; } }
+.welcome h1 + .modal-section-label { margin-top: 22px; }
+.file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.welcome .file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.file-btn:focus-within { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+input[type="date"] { -webkit-appearance: none; appearance: none; min-width: 0; width: 100%; }
+input[type="date"]::-webkit-date-and-time-value { text-align: left; min-height: 1.4em; }
+.dist-table td[data-label="Progress"] > div, .dist-table td > div { background: var(--surface-track) !important; }
 @media (prefers-reduced-motion: reduce) { .welcome *, .welcome *::after, .welcome-bg i { animation: none !important; transition: none !important; } }
 .add-hint { max-width: 22rem; margin: 22px auto 0; color: var(--color-muted); font-size: var(--text-sm); }
 </style>
@@ -4137,7 +4151,7 @@ countAll();
 
   async function copy(text, button){
     try{ await navigator.clipboard.writeText(text); }
-    catch(e){ const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    catch(e){ const t = document.createElement('textarea'); t.value = text; button.parentNode.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
     const label = button.textContent;
     button.textContent = 'Copied ✓';
     setTimeout(()=> button.textContent = label, 1600);
@@ -4208,7 +4222,7 @@ countAll();
     document.documentElement.classList.toggle('intro-colour', intro);
   }
 
-  function welcome(start){
+  function welcome(start, then){
     const STEPS = ['goal','you','race','now','week','health','plan'];
     const el = document.createElement('div');
     el.className = 'welcome'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Set up your dashboard');
@@ -4229,10 +4243,10 @@ countAll();
         ${step('you','Nice. Who are you?','Only your name is needed. The rest makes your zones and plan fit you better.',
           grid(field('name','First name','text','Your name') + field('age','Age','number') + field('height','Height (cm)','number') + field('weight','Weight (kg)','number') + field('goalWeight','Goal weight (kg)','number','optional') + select('sex','Sex',SEXES,true)), ['race','Continue'])}
         ${step('race','Your race and your goal','Type times like 3:30 or 3:30:00.',
-          grid(field('race','Race name','text','e.g. Amsterdam Marathon') + field('date','Race date','date') + field('target','Finish under','text','h:mm') + field('start','Training starts','date'))
+          grid(field('race','Race name','text','optional') + field('date','Race date','date') + field('target','Finish under','text','h:mm') + field('start','Training starts','date'))
           + `<div data-tri>${head('Your splits add up to the goal')}${grid(field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run'))}</div>`, ['now','Continue'])}
         ${step('now','Where are you now?','A good guess is fine. Not sure? Keep what is there.',
-          radios('level', LEVELS.map(l=>[l[0],l[1],l[3]]), 'choices three')
+          radios('level', LEVELS.map(l=>[l[0],l[1],l[3]]), 'choices three compact')
           + grid(tri('swimNow','Swim leg time') + tri('bikeNow','Bike leg time') + field('marNow','Marathon time') + tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional')), ['week','Continue'])}
         ${step('week','What does your week look like?','',
           head('Days you can train') + ticks('days', DAYS7.map(d=>d[0])) + grid(field('hours','Hours per week','number','e.g. 8') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true)) + head('What do you have?') + ticks('gear', GEAR.map(g=>g[0])), ['health','Continue'])}
@@ -4245,13 +4259,15 @@ countAll();
           <div data-way-panel="app"><ol class="how"><li><b>Copy your prompt</b><button type="button" class="btn primary" data-act="copy">Copy prompt</button></li><li><b>Paste it into Claude and answer its questions</b><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></li><li><b>Paste Claude's answer here</b><textarea data-paste="app" rows="5" placeholder="Paste the whole answer"></textarea></li></ol><div class="welcome-next"><button type="button" class="btn primary big" data-import="app">Put it on my agenda</button></div></div>
           <div data-way-panel="code" hidden><ol class="how"><li><b>Start Claude Code in your dashboard folder</b></li><li><b>Paste this prompt</b><button type="button" class="btn primary" data-act="copy-code">Copy prompt</button></li><li><b>Claude writes plan.json and your agenda fills itself</b><span class="waiting">Waiting for plan.json…</span></li></ol></div>`)}
         ${step('own','Bring your own plan.','Paste it as it is. If it is not in the dashboard format yet, Claude can convert it.',
-          `<textarea data-paste="own" rows="7" placeholder="Paste your plan here"></textarea><div class="form-actions"><input type="file" accept=".json,.txt,.csv,.md" aria-label="Plan file"></div>
+          `<textarea data-paste="own" rows="7" placeholder="Paste your plan here"></textarea><div class="form-actions"><label class="btn file-btn"><span>Upload a file</span><input type="file" accept=".json,.txt,.csv,.md"></label></div>
           <div class="convert" hidden><p class="welcome-sub">This is not in the dashboard format yet. Copy the prompt (your plan is inside), paste it into Claude, and paste the answer back here. PDF or Excel file: attach it in Claude too.</p><div class="form-actions"><button type="button" class="btn primary" data-act="copy-convert">Copy convert prompt</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div></div>
           <div class="welcome-next"><button type="button" class="btn primary big" data-import="own">Put it on my agenda</button></div>`)}
         <section data-step="done" hidden><div class="done-mark" aria-hidden="true">✓</div><h1 tabindex="-1"></h1><p class="welcome-sub"></p><div class="done-list"></div><div class="welcome-next"><button type="button" class="btn primary big" data-act="finish">Open my dashboard</button></div></section>
       </form>`;
+    const scrolled = window.scrollY;
     document.body.appendChild(el);
     document.body.classList.add('welcoming');
+    document.documentElement.classList.add('welcoming');
     const form = el.querySelector('form'), trail = [];
     let current = null, timer = null, poll = null, ownText = '';
     const section = name => el.querySelector(`[data-step="${name}"]`);
@@ -4262,6 +4278,7 @@ countAll();
     function show(name, back){
       if(current && !back && name!==current) trail.push(current);
       current = name;
+      if((name==='claude' || name==='own') && localStorage.getItem(ONBOARD)) localStorage.setItem(ONBOARD, name);
       el.dataset.dir = back ? 'back' : 'fwd';
       el.dataset.from = el.dataset.screen || '';
       el.dataset.screen = name;
@@ -4290,10 +4307,11 @@ countAll();
     function problem(name){
       if(name==='race'){
         if(!form.elements.date.value || form.elements.date.value <= todayStr()) return 'Pick a race date in the future.';
+        if(form.elements.start.value >= form.elements.date.value) return 'Training has to start before race day.';
       }
       return '';
     }
-    function close(){ barColour(false); clearInterval(timer); clearInterval(poll); el.remove(); document.body.classList.remove('welcoming'); }
+    function close(){ barColour(false); clearInterval(timer); clearInterval(poll); el.remove(); document.body.classList.remove('welcoming'); document.documentElement.classList.remove('welcoming'); window.scrollTo(0, scrolled); }
     function done(result){
       localStorage.removeItem(ONBOARD);
       const a = DATA.nico, next = Object.keys(a.calendarOverrides).filter(d=>d>=todayStr()).sort()
@@ -4338,7 +4356,6 @@ countAll();
           el.style.setProperty('--from', `${r.left + r.width/2}px ${r.top + r.height/2}px`);
         }
         show(next);
-        if(next==='claude') show('claude', true);
         return;
       }
       if(b.dataset.way){
@@ -4365,7 +4382,7 @@ countAll();
       }
       if(e.target.type==='file'){
         const f = e.target.files[0];
-        if(f) f.text().then(t=>{ el.querySelector('[data-paste="own"]').value = t; });
+        if(f){ e.target.previousElementSibling.textContent = f.name; f.text().then(t=>{ el.querySelector('[data-paste="own"]').value = t; }); }
       }
     });
     form.addEventListener('click', e=>{ if(current==='goal' && e.target.name==='dist') setTimeout(()=> current==='goal' && show('you'), 380); });
@@ -4378,6 +4395,7 @@ countAll();
       if(b) b.click();
     });
     show(start);
+    if(then) show(then);
   }
 
   const initials = PROFILE.name.split(/\s+/).map(w=>w[0]||'').join('').slice(0,2).toUpperCase();
@@ -4396,7 +4414,7 @@ countAll();
     document.getElementById('view-profile').innerHTML = `
       <div class="card me-head">
         <span class="avatar me-big" aria-hidden="true">${esc(initials)}</span>
-        <div class="me-who"><h2>${esc(p.name)}</h2><p>${esc(sub) || 'Add your age, height and weight'}</p><p><b>${esc(p.race)}</b> · ${d.label} · ${niceDate(p.date)}${left > 0 ? ` · in ${left} days` : ''} · goal under ${short(p.target)}</p></div>
+        <div class="me-who"><h2>${esc(p.name)}</h2><p>${esc(sub) || 'Add your age, height and weight'}</p><p><b>${esc(p.race)}</b> · ${p.race === d.label ? '' : d.label + ' · '}${niceDate(p.date)}${left > 0 ? ` · in ${left} days` : ''} · goal under ${short(p.target)}</p></div>
         <div class="form-actions"><button type="button" class="btn primary" data-me="edit">Edit profile</button><button type="button" class="btn" data-me="plan">Add a plan</button><button type="button" class="btn" data-me="coach">Coach prompt</button><button type="button" class="btn" data-me="backup">Export backup</button></div>
       </div>
       <div class="grid grid-2">
@@ -4436,7 +4454,7 @@ countAll();
   if(text) text.textContent = `${niceDate(PROFILE.date)}. Goal: under ${short(PROFILE.target)}.`;
 
   if(isNew) welcome('hello');
-  else if(localStorage.getItem(ONBOARD)) welcome('plan');
+  else if(localStorage.getItem(ONBOARD)) welcome('plan', ['claude','own'].find(n=> n===localStorage.getItem(ONBOARD)));
   else planFile().then(result=>{ if(result){ alert(`Claude updated your agenda (${result.days} days).`); location.reload(); } });
 })();
 </script>
