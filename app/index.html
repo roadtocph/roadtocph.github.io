@@ -874,6 +874,34 @@ html.welcoming body > :not(.welcome) { display: none !important; }
 @media (min-height: 500px) { .welcome.at-hello { touch-action: none; } }
 
 @media (max-width: 34rem) { .choices.compact { gap: 8px; } .welcome .choices.compact .choice > span { min-height: 0; padding: 12px 14px; gap: 2px; border-radius: 20px; } }
+.welcome .kinds { list-style: none; margin: 0 0 14px; padding: 4px 18px; border-radius: 22px; background: var(--surface); text-align: left; font-size: var(--text-sm); color: var(--color-muted); }
+.welcome .kinds li { padding: 10px 0; }
+.welcome .kinds li + li { border-top: 1px solid rgb(128 128 128 / .2); }
+.welcome .kinds b { display: block; color: var(--color-ink); }
+.welcome .convert { margin: 16px 0; }
+.more { margin-top: 14px; }
+.more summary { cursor: pointer; padding: 10px; color: var(--color-muted); font-weight: 600; font-size: var(--text-sm); }
+.more .form-grid { margin-top: 8px; }
+input.rolls { cursor: pointer; caret-color: transparent; }
+.field input.rolls, .welcome .form-grid input.rolls { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='16' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l4-4 4 4M2 10l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.roller { position: fixed; inset: 0; z-index: 1200; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .32); animation: roller-fade .2s both; }
+.roller-box { width: 100%; max-width: 420px; padding: 8px 12px max(env(safe-area-inset-bottom), 16px); border-radius: 28px 28px 0 0; background: var(--color-paper); color: var(--color-ink); animation: roller-up .3s cubic-bezier(.2,.8,.2,1) both; }
+@media (min-width: 40rem) { .roller { align-items: center; } .roller-box { border-radius: 28px; padding-bottom: 16px; } }
+.roller-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; }
+.roller-head button { border: 0; background: none; color: var(--color-muted); font: inherit; font-size: var(--text-md); padding: 10px 12px; cursor: pointer; }
+.roller-head button[data-r="done"] { color: var(--color-ink); font-weight: 700; }
+.roller-wheels { position: relative; display: flex; justify-content: center; align-items: center; gap: 6px; }
+.roller-wheels::before { content: ''; position: absolute; left: 4px; right: 4px; top: 88px; height: 44px; border-radius: 14px; background: var(--surface); }
+.wheel { position: relative; width: 84px; height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; padding: 88px 0 0; box-sizing: border-box; outline: none; -webkit-mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent); mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent); }
+.wheel::-webkit-scrollbar { display: none; }
+.wheel::after { content: ''; display: block; height: 88px; }
+.wheel > div { height: 44px; scroll-snap-align: center; display: grid; place-items: center; font-size: 1.5rem; font-variant-numeric: tabular-nums; cursor: pointer; opacity: .55; }
+.wheel > div.on { opacity: 1; font-weight: 700; }
+.wheel:focus-visible { outline: 2px solid var(--color-focus); border-radius: 14px; }
+.roller-wheels span { position: relative; min-width: 34px; color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; }
+@keyframes roller-fade { from { opacity: 0; } }
+@keyframes roller-up { from { translate: 0 100%; } }
+.welcome section[data-step="own"] textarea { margin-top: 14px; }
 .welcome h1 + .modal-section-label { margin-top: 22px; }
 .file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .welcome .file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -4039,6 +4067,65 @@ countAll();
       } else if(['swim','t1','bike','t2','run'].includes(name)) set('target', ['swim','t1','bike','t2','run'].reduce((n,k)=>n+get(k), 0));
     });
   }
+  const HM = max => [[max,'h'], [59,'min']];
+  const ROLLS = { target:HM(17), swim:HM(3), swimNow:HM(3), bike:HM(12), bikeNow:HM(12), run:HM(8), marNow:HM(8),
+    t1:[[30,'min'], [55,'sec',5]], t2:[[30,'min'], [55,'sec',5]], pace:[[10,'min'], [59,'sec']] };
+  const ROW = 44;
+  const pad = n => String(n).padStart(2,'0');
+  function openRoller(input){
+    const spec = ROLLS[input.name], host = input.closest('.welcome, .modal-overlay') || document.body;
+    const title = input.previousElementSibling.textContent;
+    const parts = String(input.value).split(':').map(Number);
+    const at = [parts[0]||0, parts[1]||0];
+    const el = document.createElement('div');
+    el.className = 'roller';
+    el.innerHTML = `<div class="roller-box" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+      <div class="roller-head"><button type="button" data-r="cancel">Cancel</button><b>${esc(title)}</b><button type="button" data-r="done">Done</button></div>
+      <div class="roller-wheels">${spec.map(([max,unit,step=1])=>`<div class="wheel" tabindex="0" role="spinbutton" aria-label="${unit}" aria-valuemin="0" aria-valuemax="${max}">${Array.from({length:Math.floor(max/step)+1}, (_,i)=>`<div data-v="${i*step}">${unit==='h' || (unit==='min' && !spec.some(s=>s[1]==='h')) ? i*step : pad(i*step)}</div>`).join('')}</div><span>${unit}</span>`).join('')}</div></div>`;
+    host.appendChild(el);
+    const wheels = [...el.querySelectorAll('.wheel')];
+    const index = w => Math.max(0, Math.min(w.children.length-1, Math.round(w.scrollTop/ROW)));
+    const read = w => +w.children[index(w)].dataset.v;
+    const mark = w => { const i = index(w); [...w.children].forEach((c,k)=> c.classList.toggle('on', k===i)); w.setAttribute('aria-valuenow', read(w)); };
+    wheels.forEach((w,n)=>{
+      w.scrollTop = Math.round(at[n]/(spec[n][2]||1))*ROW;
+      mark(w);
+      w.addEventListener('scroll', ()=> mark(w), { passive:true });
+      w.addEventListener('keydown', e=>{
+        const by = e.key==='ArrowDown' ? 1 : e.key==='ArrowUp' ? -1 : 0;
+        if(by){ e.preventDefault(); w.scrollTop = (index(w)+by)*ROW; mark(w); }
+      });
+    });
+    const start = wheels.map(read).join();
+    const close = ()=>{ el.remove(); };
+    const done = ()=>{
+      const [a,b] = wheels.map(read), changed = wheels.map(read).join() !== start;
+      close();
+      if(!changed) return;
+      input.value = input.name==='pace' ? `${a}:${pad(b)}` : spec[0][1]==='h' ? `${a}:${pad(b)}:00` : `0:${pad(a)}:${pad(b)}`;
+      input.dispatchEvent(new Event('change', { bubbles:true }));
+    };
+    el.addEventListener('click', e=>{
+      const act = (e.target.closest('[data-r]') || {dataset:{}}).dataset.r;
+      if(act==='done') return done();
+      if(act==='cancel' || e.target===el) return close();
+      const row = e.target.closest('[data-v]');
+      if(row) row.parentNode.scrollTo({ top:[...row.parentNode.children].indexOf(row)*ROW, behavior:'smooth' });
+    });
+    el.addEventListener('keydown', e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } if(e.key==='Enter'){ e.preventDefault(); done(); } });
+    wheels[0].focus({ preventScroll:true });
+  }
+  function addRollers(form){
+    for(const input of form.querySelectorAll('input')){
+      if(!ROLLS[input.name]) continue;
+      input.readOnly = true;
+      input.inputMode = 'none';
+      input.classList.add('rolls');
+      input.addEventListener('click', ()=> openRoller(input));
+      input.addEventListener('keydown', e=>{ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); e.stopPropagation(); openRoller(input); } });
+    }
+  }
+
   function collect(form){
     const p = {}, groups = { days:[], gear:[] };
     for(const el of form.elements){
@@ -4068,7 +4155,11 @@ countAll();
   function toggleTri(form, dist){
     const d = DISTANCES[dist];
     form.querySelectorAll('[data-tri]').forEach(el=> el.style.display = d.swim ? '' : 'none');
-    form.elements.marNow.previousElementSibling.textContent = d.swim ? 'Marathon time' : d.label + ' time now';
+    form.elements.marNow.previousElementSibling.textContent = d.swim ? 'Marathon' : d.label;
+    if(d.swim){
+      form.elements.swimNow.previousElementSibling.textContent = d.swim + ' km swim';
+      form.elements.bikeNow.previousElementSibling.textContent = Math.round(d.bike) + ' km bike';
+    }
   }
   const fillGoals = (form, dist) => { for(const [k,v] of Object.entries(GOALS[dist])) if(form.elements[k]) form.elements[k].value = v; };
 
@@ -4084,8 +4175,8 @@ countAll();
   const details = overlay('setup-overlay', 'Edit profile', `<form id="setup-form" novalidate>
     ${head('About you')}${grid(field('name','Your name') + field('age','Age','number') + select('sex','Sex',SEXES,true) + field('height','Height (cm)','number') + field('weight','Weight (kg)','number') + field('goalWeight','Goal weight (kg)','number'))}
     ${head('Race')}${grid(select('dist','Distance',Object.entries(DISTANCES).map(([k,v])=>[k,v.label])) + field('race','Race name') + field('date','Race date','date') + field('start','Training starts','date'))}
-    ${head('Goal')}${grid(field('target','Finish under','text','h:mm') + tri('swim','Swim') + tri('t1','T1') + tri('bike','Bike') + tri('t2','T2') + tri('run','Run'))}
-    ${head('Where you are now')}${grid(tri('swimNow','Swim leg time') + tri('bikeNow','Bike leg time') + field('marNow','Marathon time') + tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','from your age') + field('hr','Easy run max heart rate','number','from max HR') + field('restHr','Resting heart rate','number'))}
+    ${head('Goal (the splits follow your finish time)')}${grid(field('target','Finish under','text','h:mm') + tri('swim','Swim') + tri('t1','T1') + tri('bike','Bike') + tri('t2','T2') + tri('run','Run'))}
+    ${head('Your times today')}${grid(tri('swimNow','Swim') + tri('bikeNow','Bike') + field('marNow','Marathon') + tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','from your age') + field('hr','Easy run max heart rate','number','from max HR') + field('restHr','Resting heart rate','number'))}
     ${head('Your week')}${grid(select('level','Experience',LEVELS.map(l=>[l[0],l[1]]),true) + field('hours','Hours per week','number') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true))}
     ${head('Training days')}${ticks('days', DAYS7.map(d=>d[0]))}
     ${head('Gear and access')}${ticks('gear', GEAR.map(g=>g[0]))}
@@ -4094,6 +4185,7 @@ countAll();
   const edit = details.querySelector('form');
   toggleTri(edit, PROFILE.dist);
   linkTimes(edit, ()=> edit.elements.dist.value);
+  addRollers(edit);
   edit.elements.dist.addEventListener('change', e=>{ fillGoals(edit, e.target.value); toggleTri(edit, e.target.value); });
   edit.addEventListener('submit', e=>{
     e.preventDefault();
@@ -4242,12 +4334,13 @@ countAll();
           radios('dist', [['hm','Half marathon','21.1 km'],['marathon','Marathon','42.2 km'],['half','Ironman 70.3','1.9 · 90 · 21.1 km'],['full','Ironman 140.6','3.8 · 180 · 42.2 km']], 'choices two'))}
         ${step('you','Nice. Who are you?','Only your name is needed. The rest makes your zones and plan fit you better.',
           grid(field('name','First name','text','Your name') + field('age','Age','number') + field('height','Height (cm)','number') + field('weight','Weight (kg)','number') + field('goalWeight','Goal weight (kg)','number','optional') + select('sex','Sex',SEXES,true)), ['race','Continue'])}
-        ${step('race','Your race and your goal','Type times like 3:30 or 3:30:00.',
+        ${step('race','Your race and your goal','Only your finish time. The splits are worked out for you.',
           grid(field('race','Race name','text','optional') + field('date','Race date','date') + field('target','Finish under','text','h:mm') + field('start','Training starts','date'))
-          + `<div data-tri>${head('Your splits add up to the goal')}${grid(field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run'))}</div>`, ['now','Continue'])}
-        ${step('now','Where are you now?','A good guess is fine. Not sure? Keep what is there.',
+          + `<div hidden>${field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run')}</div>`, ['now','Continue'])}
+        ${step('now','Your times today','How long would this take you now? A guess is fine.',
           radios('level', LEVELS.map(l=>[l[0],l[1],l[3]]), 'choices three compact')
-          + grid(tri('swimNow','Swim leg time') + tri('bikeNow','Bike leg time') + field('marNow','Marathon time') + tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional')), ['week','Continue'])}
+          + grid(tri('swimNow','Swim') + tri('bikeNow','Bike') + field('marNow','Marathon'))
+          + `<details class="more"><summary>More, if you know it</summary>${grid(tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional'))}</details>`, ['week','Continue'])}
         ${step('week','What does your week look like?','',
           head('Days you can train') + ticks('days', DAYS7.map(d=>d[0])) + grid(field('hours','Hours per week','number','e.g. 8') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true)) + head('What do you have?') + ticks('gear', GEAR.map(g=>g[0])), ['health','Continue'])}
         ${step('health','Anything to watch out for?','Injuries, complaints or conditions. Your coach takes them into account. Chest pain, fainting or heart trouble: see a doctor before you train.',
@@ -4258,9 +4351,11 @@ countAll();
           `<div class="seg" role="tablist" ${onComputer?'':'hidden'}><button type="button" class="on" data-way="app">Claude app or website</button><button type="button" data-way="code">Claude Code</button></div>
           <div data-way-panel="app"><ol class="how"><li><b>Copy your prompt</b><button type="button" class="btn primary" data-act="copy">Copy prompt</button></li><li><b>Paste it into Claude and answer its questions</b><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></li><li><b>Paste Claude's answer here</b><textarea data-paste="app" rows="5" placeholder="Paste the whole answer"></textarea></li></ol><div class="welcome-next"><button type="button" class="btn primary big" data-import="app">Put it on my agenda</button></div></div>
           <div data-way-panel="code" hidden><ol class="how"><li><b>Start Claude Code in your dashboard folder</b></li><li><b>Paste this prompt</b><button type="button" class="btn primary" data-act="copy-code">Copy prompt</button></li><li><b>Claude writes plan.json and your agenda fills itself</b><span class="waiting">Waiting for plan.json…</span></li></ol></div>`)}
-        ${step('own','Bring your own plan.','Paste it as it is. If it is not in the dashboard format yet, Claude can convert it.',
-          `<textarea data-paste="own" rows="7" placeholder="Paste your plan here"></textarea><div class="form-actions"><label class="btn file-btn"><span>Upload a file</span><input type="file" accept=".json,.txt,.csv,.md"></label></div>
-          <div class="convert" hidden><p class="welcome-sub">This is not in the dashboard format yet. Copy the prompt (your plan is inside), paste it into Claude, and paste the answer back here. PDF or Excel file: attach it in Claude too.</p><div class="form-actions"><button type="button" class="btn primary" data-act="copy-convert">Copy convert prompt</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div></div>
+        ${step('own','Bring your own plan.','Add it the way you have it. Claude turns it into your agenda.',
+          `<ul class="kinds"><li><b>Text, .txt, .md or .csv</b>Paste it or upload it here</li><li><b>PDF, Excel, Word or a photo</b>Choose the file, then Claude reads it</li><li><b>What works best</b>A day or date for each training, like “Tue 5 Jan: Run 10 km easy”</li></ul>
+          <div class="form-actions"><label class="btn file-btn"><span>Upload a file</span><input type="file" accept=".json,.txt,.csv,.md,.pdf,.xlsx,.xls,.docx,.doc,.numbers,.pages,image/*"></label></div>
+          <div class="convert" hidden><p class="welcome-sub">This is not in the dashboard format yet. Copy the prompt (your plan is inside), paste it into Claude, and paste the answer in the box below.</p><div class="form-actions"><button type="button" class="btn primary" data-act="copy-convert">Copy convert prompt</button><a class="btn" href="https://claude.ai/new" target="_blank" rel="noopener">Open Claude</a></div></div>
+          <textarea data-paste="own" rows="5" placeholder="Paste your plan here"></textarea>
           <div class="welcome-next"><button type="button" class="btn primary big" data-import="own">Put it on my agenda</button></div>`)}
         <section data-step="done" hidden><div class="done-mark" aria-hidden="true">✓</div><h1 tabindex="-1"></h1><p class="welcome-sub"></p><div class="done-list"></div><div class="welcome-next"><button type="button" class="btn primary big" data-act="finish">Open my dashboard</button></div></section>
       </form>`;
@@ -4274,6 +4369,7 @@ countAll();
     const dist = ()=> (form.querySelector('[name="dist"]:checked') || {}).value || PROFILE.dist;
     toggleTri(form, dist());
     linkTimes(form, dist);
+    addRollers(form);
 
     function show(name, back){
       if(current && !back && name!==current) trail.push(current);
@@ -4324,6 +4420,19 @@ countAll();
       trail.length = 0;
       show('done');
       confetti(el);
+    }
+    function pickPlanFile(file, label){
+      const box = el.querySelector('[data-paste="own"]'), panel = section('own').querySelector('.convert');
+      const readable = /\.(json|txt|csv|md)$/i.test(file.name) || file.type.startsWith('text/');
+      label.textContent = file.name;
+      section('own').querySelector('.welcome-error').textContent = '';
+      ownText = '';
+      box.value = '';
+      box.placeholder = readable ? 'Paste your plan here' : 'Paste Claude’s answer here';
+      panel.hidden = readable;
+      if(readable) return file.text().then(t=>{ box.value = t; });
+      panel.querySelector('.welcome-sub').textContent = `Claude reads this file for you. Copy the prompt, paste it into Claude, attach ${file.name} there, and paste the answer in the box below.`;
+      panel.scrollIntoView({ block:'nearest' });
     }
     function doImport(source){
       const box = el.querySelector(`[data-paste="${source}"]`), error = section(current).querySelector('.welcome-error');
@@ -4382,7 +4491,7 @@ countAll();
       }
       if(e.target.type==='file'){
         const f = e.target.files[0];
-        if(f){ e.target.previousElementSibling.textContent = f.name; f.text().then(t=>{ el.querySelector('[data-paste="own"]').value = t; }); }
+        if(f) pickPlanFile(f, e.target.previousElementSibling);
       }
     });
     form.addEventListener('click', e=>{ if(current==='goal' && e.target.name==='dist') setTimeout(()=> current==='goal' && show('you'), 380); });
