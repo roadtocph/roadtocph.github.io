@@ -902,6 +902,9 @@ input.rolls { cursor: pointer; caret-color: transparent; }
 @keyframes roller-fade { from { opacity: 0; } }
 @keyframes roller-up { from { translate: 0 100%; } }
 .welcome section[data-step="own"] textarea { margin-top: 14px; }
+.welcome section .ticks { margin-bottom: 6px; }
+.welcome section div > .modal-section-label { margin-top: 18px; }
+.modal-box .ticks + .modal-section-label, .modal-box div > .modal-section-label { margin-top: 12px; }
 .welcome h1 + .modal-section-label { margin-top: 22px; }
 .file-btn { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .welcome .file-btn input { position: absolute; opacity: 0; width: 1px; height: 1px; }
@@ -1152,7 +1155,8 @@ const DISTANCES = {
 let SAVED_PROFILE = null;
 try{ SAVED_PROFILE = JSON.parse(localStorage.getItem(PKEY)); }catch(e){}
 const PROFILE = Object.assign({ name:'Athlete', race:'My race', date:inDays(210), dist:'full', ftp:200, pace:'6:15', hr:'', start:thisMonday(),
-    age:'', sex:'', height:'', weight:'', goalWeight:'', maxHr:'', restHr:'', level:'', hours:'', days:'', longDay:'', gear:'', health:'' },
+    age:'', sex:'', height:'', weight:'', goalWeight:'', maxHr:'', restHr:'', level:'', hours:'', days:'', longDay:'', gear:'', health:'',
+    curHours:'', longRun:'', longRide:'', longSwim:'', sleep:'', weekday:'', course:'', plans:'' },
   GOALS[(SAVED_PROFILE && SAVED_PROFILE.dist) || 'full'], SAVED_PROFILE);
 const maxHrOf = p => +p.maxHr || (+p.age ? Math.round(208 - 0.7*p.age) : 0);
 const easyHrOf = p => +p.hr || (maxHrOf(p) ? Math.round(maxHrOf(p)*0.75) : 145);
@@ -1175,7 +1179,7 @@ function buildTemplates(){
   const week = () => Object.fromEntries(['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(k=>[k, {swim:'',bike:'',run:'',strength:'',notes:''}]));
   return { nico:Object.fromEntries(PHASES.nico.map(p=>[p.key, week()])), demi:{ Base:week() } };
 }
-const COACH_PROMPT = "Je bent mijn coach voor triathlon en hardlopen. Maak een trainingsschema dat ik in mijn dashboard kan importeren.\n\n**Stel eerst deze vragen en wacht op mijn antwoorden:**\n1. Welke race, welke datum en welke afstand: Ironman 140.6, Ironman 70.3, marathon of halve marathon?\n2. Wat is mijn doeltijd?\n3. Wat kan ik nu? Hardlopen (rustig tempo, 10 km, halve of hele marathon). Alleen bij triathlon ook:\n   zwemtijd en fietsen (FTP of gemiddelde snelheid).\n4. Hoeveel uur per week kan ik trainen en op welke dagen? Welke dag voor de lange rit en de lange duurloop?\n5. Heb ik een sportschool en hartslagmeter? Bij triathlon ook: zwembad en indoor trainer?\n6. Heb ik blessures of gezondheidsklachten?\n\n**Regels voor het schema:**\n- Het meeste is rustig. Maximaal 3 zware dagen per week.\n- Bouw rustig op, met elke 3e of 4e week een herstelweek. Verhoog het loopvolume voorzichtig.\n- Bij triathlon: zwemmen vanaf het begin, minimaal 2 keer per week.\n- Bij een marathon of halve marathon: hardlopen en kracht. Fietsen mag als extra rustige training,\n  zwemmen niet nodig.\n- Zeg eerlijk als mijn doeltijd niet haalbaar lijkt.\n- Bij klachten aan hart, flauwvallen of koorts: niet trainen en naar de huisarts.\n- Maak steeds 4 weken tegelijk. Na 4 weken vraag je hoe het ging en maak je de volgende 4.\n\n**Geef het schema als één JSON-blok, precies in dit formaat:**\n\n```json\n{\n  \"sessions\": [\n    { \"date\": \"2027-01-04\", \"swim\": \"Swim 30min technique\", \"bike\": \"\", \"run\": \"\",\n      \"strength\": \"Gym 40min: goblet squat 3x10, split squat 3x8/leg, plank 3x30s\", \"notes\": \"\" },\n    { \"date\": \"2027-01-05\", \"run\": \"Run 45min easy\", \"notes\": \"Rustig, je moet kunnen praten.\" }\n  ],\n  \"checkpoints\": [\n    { \"date\": \"2027-03-14\", \"name\": \"Half marathon\", \"target\": \"Under 1:45\" }\n  ]\n}\n```\n\n**Schrijf de trainingen exact zo, dan toont het dashboard de stappen:**\n- Fietsen: `Bike 60min Z2`, `Bike 90min Z2`\n- Hardlopen rustig: `Run 45min easy` of `Run 45min easy + 4 strides`\n- Hardlopen intervallen: `Run 55min: easy + 5x4min hard`\n- Zwemmen: `Swim 30min technique` of `Swim 45min`\n- Kracht: `Gym 45min: oefening 3x8, oefening 3x10`\n- Voor iets anders schrijf je een korte Engelse titel en zet je de uitleg in `notes`.\n\nRustdagen laat je weg (vervang je een training door rust, geef dan die datum met alleen\n`\"notes\": \"Rest\"`). Datums als JJJJ-MM-DD. Een checkpoint met `Under u:mm` in `target` wordt\nautomatisch als gehaald of niet gehaald gemarkeerd.";
+const COACH_PROMPT = "Je bent mijn coach voor triathlon en hardlopen. Maak een trainingsschema dat ik in mijn dashboard kan importeren.\n\n**Stel eerst deze vragen en wacht op mijn antwoorden:**\n1. Welke race, welke datum, welke afstand (Ironman 140.6, Ironman 70.3, marathon of halve marathon) en is het parcours vlak of heuvelachtig?\n2. Wat is mijn doeltijd?\n3. Wat kan ik nu? Rustig looptempo en een recente looptijd. Alleen bij triathlon ook: zwemtijd en fietsen (FTP of gemiddelde snelheid).\n4. Wat deed ik de laatste maand: uren per week en mijn langste duurloop (bij triathlon ook langste rit en zwemtraining)?\n5. Op welke dagen kan ik trainen, hoeveel uur per week, hoeveel tijd op een werkdag en welke dag voor de lange training?\n6. Wat heb ik: sportschool, hartslagmeter, zwembad, fiets, indoor trainer?\n7. Blessures of gezondheidsklachten, hoe slaap ik, en zijn er vakanties, andere wedstrijden of drukke weken?\n\n**Regels voor het schema:**\n\nNiet overbelasten:\n- Begin bij wat ik nu doe: week 1 is hooguit 10% meer dan mijn huidige uren en langste trainingen. Doe ik nu weinig, begin dan rustig.\n- Verhoog het weekvolume met hooguit ongeveer 10%. Elke 3e of 4e week is een herstelweek met ongeveer 30% minder.\n- Ongeveer 80% is rustig. Maximaal 3 zware dagen per week en geen twee zware dagen na elkaar.\n- Minimaal 1 volledige rustdag per week. Plan alleen op mijn trainingsdagen, binnen mijn uren en mijn tijd op een werkdag, en de lange training op mijn dag.\n- Houd rekening met mijn blessures, slaap, vakanties en drukke weken.\n- Bij klachten aan hart, flauwvallen of koorts: niet trainen en naar de huisarts.\n\nMijn doel halen:\n- Werk terug vanaf de racedatum in fases: basis, opbouw, piek en taper. Geef eerst kort het overzicht van alle fases met per fase het doel en de langste trainingen.\n- Laat me in opbouw en piek op racetempo trainen, en eten en drinken oefenen tijdens lange trainingen.\n- Vergelijk mijn niveau nu met mijn doel en zeg eerlijk of het haalbaar is. Zo niet, noem een realistisch tussendoel.\n\nTestdagen:\n- Plan een nulmeting in de eerste 2 weken, na een paar rustige dagen, en herhaal die elke 6 tot 8 weken in een herstelweek. Geen test in de laatste 3 weken voor de race.\n- Zet elke test als training op de dag zelf, met in \"notes\" hoe ik hem uitvoer, en ook als checkpoint met een doel.\n- Na een test pas je mijn zones en tempo's aan.\n\nWerkwijze:\n- Maak steeds 4 weken tegelijk. Na 4 weken vraag je wat ik gedaan heb, hoe het ging en wat de tests waren, en maak je de volgende 4.\n\n**Geef het schema als één JSON-blok, precies in dit formaat:**\n\n```json\n{\n  \"sessions\": [\n    { \"date\": \"2027-01-04\", \"swim\": \"Swim 30min technique\", \"bike\": \"\", \"run\": \"\",\n      \"strength\": \"Gym 40min: goblet squat 3x10, split squat 3x8/leg, plank 3x30s\", \"notes\": \"\" },\n    { \"date\": \"2027-01-05\", \"run\": \"Run 45min easy\", \"notes\": \"Rustig, je moet kunnen praten.\" }\n  ],\n  \"checkpoints\": [\n    { \"date\": \"2027-03-14\", \"name\": \"Half marathon\", \"target\": \"Under 1:45\" }\n  ]\n}\n```\n\n**Schrijf de trainingen exact zo, dan toont het dashboard de stappen:**\n- Fietsen: `Bike 60min Z2`, `Bike 90min Z2`\n- Hardlopen rustig: `Run 45min easy` of `Run 45min easy + 4 strides`\n- Hardlopen intervallen: `Run 55min: easy + 5x4min hard`\n- Zwemmen: `Swim 30min technique` of `Swim 45min`\n- Kracht: `Gym 45min: oefening 3x8, oefening 3x10`\n- Voor iets anders schrijf je een korte Engelse titel en zet je de uitleg in `notes`.\n\nRustdagen laat je weg (vervang je een training door rust, geef dan die datum met alleen\n`\"notes\": \"Rest\"`). Datums als JJJJ-MM-DD. Een checkpoint met `Under u:mm` in `target` wordt\nautomatisch als gehaald of niet gehaald gemarkeerd.";
 </script>
 <script>
 const _cv = document.createElement('canvas'); _cv.width = _cv.height = 1;
@@ -4008,6 +4012,375 @@ countAll();
 </script>
 <script>
 (()=>{
+  if(STORAGE_KEY.startsWith('ironman-public')) return;
+  const RACE = (typeof DIST!=='undefined' && DIST) || { swim:3.8, bike:180.2, run:42.2, label:'Ironman 140.6' };
+  const SPORTS = ['swim','bike','run'].filter(d=>RACE[d]);
+  const NAME = { swim:'Swim', bike:'Bike', run:'Run', strength:'Gym' };
+  const A = ()=> DATA.nico;
+  const game = ()=> DATA.game || (DATA.game = {});
+  const step = (ds,n)=> dateObjToStr(addDays(parseDate(ds), n));
+  const monday = ds => dateObjToStr(mondayOf(parseDate(ds)));
+  const round = n => (Math.round(n*10)/10).toLocaleString('en-GB');
+  const whole = n => Math.floor(n).toLocaleString('en-GB');
+  const hm = min => `${Math.floor(min/60)}h ${String(Math.round(min%60)).padStart(2,'0')}`;
+  const dayName = ds => parseDate(ds).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+  const safe = v => String(v).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+  const planned = ds => hasPlannedContent('nico', ds) ? DISCS.filter(d=>getDayContent('nico', ds)[d]) : null;
+  const logOf = ds => (A().actuals[ds] || {}).byDisc || {};
+  const isDone = ds => { const s = A().completion[ds]; return ds <= todayStr() && (s==='done' || (s!=='missed' && s!=='break' && Object.keys(logOf(ds)).length>0)); };
+  const frozen = ds => A().completion[ds]==='break' || !!((A().checkins||{})[ds]||{}).sick;
+  const doneDates = ()=> [...new Set([...Object.keys(A().completion), ...Object.keys(A().actuals)])].filter(isDone).sort();
+  function did(ds){
+    if(!isDone(ds)) return {};
+    const by = logOf(ds), out = {};
+    if(Object.keys(by).length){
+      for(const d of DISCS) if(by[d]) out[d] = { km:+by[d].km||0, min:+by[d].min||(d==='run' ? (+by[d].km||0)*DIST_PROGRESS_RUN_PACE_MIN_PER_KM : 0), logged:true };
+      return out;
+    }
+    const content = getDayContent('nico', ds), rec = A().actuals[ds] || {}, list = DISCS.filter(d=>content[d]);
+    for(const d of list){
+      const min = sessionMinutes(d, content[d]) || 0;
+      const metres = d==='swim' ? Math.max(0, ...[...String(content[d]).matchAll(/(\d{3,5})\s?m\b/g)].map(m=>+m[1]).filter(n=>n>=400)) : 0;
+      let km = d==='strength' ? 0 : kmIn(content[d]) || metres/1000 || estimateDisciplineKm('nico', d, min);
+      if(list.length===1 && d!=='strength' && rec.distance) km = parseLoggedDistanceKm(rec.distance) || km;
+      out[d] = { km, min:min || (d==='run' ? km*DIST_PROGRESS_RUN_PACE_MIN_PER_KM : 0) };
+    }
+    return out;
+  }
+  const titleOf = ds => {
+    const w = did(ds), content = getDayContent('nico', ds);
+    return DISCS.filter(d=>w[d]).map(d=>{
+      const x = w[d];
+      if(!x.logged && content[d]) return d==='strength' ? shortTitle(content[d]) : plain(content[d]).split(/\. |, /)[0];
+      return `${NAME[d]}${x.km ? ` ${round(x.km)} km` : x.min ? ` ${Math.round(x.min)} min` : ''}`;
+    }).join(' + ') || 'Training';
+  };
+
+  function streak(){
+    const days = doneDates(), today = todayStr();
+    let now = 0, best = 0;
+    if(!days.length) return { now, best };
+    for(let ds=days[0]; ds<=today; ds=step(ds,1)){
+      if(isDone(ds)) now++;
+      else if(!frozen(ds)){
+        const p = planned(ds);
+        if(A().completion[ds]==='missed' || (p && p.length && ds<today)) now = 0;
+        else if(p && !p.length && now) now++;
+      }
+      best = Math.max(best, now);
+    }
+    return { now, best };
+  }
+  function consistency(){
+    const days = doneDates(), today = todayStr();
+    if(!days.length) return null;
+    let from = step(today,-27), done = 0, all = 0;
+    if(days[0] > from) from = days[0];
+    for(let ds=from; ds<=today; ds=step(ds,1)){
+      const p = planned(ds);
+      if(!p || !p.length) continue;
+      if(isDone(ds)){ done++; all++; }
+      else if(!frozen(ds) && (ds<today || A().completion[ds]==='missed')) all++;
+    }
+    return all ? { rate:Math.round(done/all*100), all } : null;
+  }
+  function week(start){
+    const out = { start, done:0, planned:0, sessions:0, min:0, km:{swim:0,bike:0,run:0,strength:0} };
+    for(let i=0;i<7;i++){
+      const ds = step(start,i), p = planned(ds), w = did(ds), got = Object.keys(w);
+      if(p && p.length && A().completion[ds]!=='break'){ out.planned++; if(isDone(ds)) out.done++; }
+      out.sessions += got.length;
+      for(const d of got){ out.min += w[d].min; out.km[d] += w[d].km; }
+    }
+    return out;
+  }
+  function virtual(){
+    const total = { swim:0, bike:0, run:0 }, medals = [];
+    for(const ds of doneDates()){
+      const w = did(ds);
+      for(const d of SPORTS) total[d] += w[d] ? w[d].km : 0;
+      while(SPORTS.every(d=> total[d] >= RACE[d]*(medals.length+1)*0.995)) medals.push(ds);
+    }
+    return { total, medals, lap:d=> Math.max(0, Math.min(RACE[d], total[d]-medals.length*RACE[d])) };
+  }
+  const BADGES = [
+    ['swim','Swim', [['First swim','count',1], ['1.9 km in one go','one',1.9], ['3.8 km in one go','one',3.8], ['25 km swum','total',25], ['100 km swum','total',100]]],
+    ['bike','Bike', [['First ride','count',1], ['90 km ride','one',90], ['180 km ride','one',180], ['1,000 km ridden','total',1000], ['5,000 km ridden','total',5000]]],
+    ['run','Run', [['First run','count',1], ['Half marathon','one',21.1], ['30 km run','one',30], ['250 km run','total',250], ['1,000 km run','total',1000]]],
+    ['strength','Gym', [['First gym session','count',1], ['10 gym sessions','count',10], ['50 gym sessions','count',50]]],
+    ['plan','Consistency', [['7 day streak','streak',7], ['30 day streak','streak',30], ['100 day streak','streak',100], ['First brick','brick',1], ['4 weeks above 90%','solid',90]]],
+  ].filter(g=> !['swim','bike'].includes(g[0]) || RACE[g[0]]);
+  function badges(){
+    const stat = {}; let brick = 0;
+    for(const d of DISCS) stat[d] = { count:0, one:0, total:0 };
+    for(const ds of doneDates()){
+      const w = did(ds);
+      if(w.bike && w.run) brick++;
+      for(const d of Object.keys(w)){ stat[d].count++; stat[d].total += w[d].km; stat[d].one = Math.max(stat[d].one, w[d].km); }
+    }
+    const s = streak(), c = consistency(), days = doneDates();
+    const steady = c && c.all>=12 && c.rate>=90 && days[0] <= step(todayStr(),-27);
+    return BADGES.map(([key,label,list])=>({ key, label, list:list.map(([name,kind,goal])=>{
+      const id = `${key}:${kind}:${goal}`;
+      const have = kind==='streak' ? s.best : kind==='brick' ? brick : kind==='solid' ? (c ? c.rate : 0) : stat[key][kind];
+      const earned = kind==='solid' ? steady || (game().badges||[]).includes(id) : have >= goal*(kind==='one'||kind==='total' ? 0.995 : 1);
+      const note = kind==='one' ? `best ${round(have)} / ${round(goal)} km` : kind==='total' ? `${whole(have)} / ${whole(goal)} km`
+        : kind==='solid' ? `${have}% now` : kind==='streak' ? `best ${have} / ${goal}` : `${have} / ${goal}`;
+      return { id, name, earned, note, part:Math.min(1, have/goal) };
+    })}));
+  }
+  const earnedIds = ()=> badges().flatMap(g=>g.list.filter(b=>b.earned).map(b=>b.id));
+  const badgeName = id => (badges().flatMap(g=>g.list).find(b=>b.id===id) || {}).name;
+  function prediction(){
+    try{ const f = getForecast('nico'); return f && f.fitness && f.predictedSeconds ? Math.round(f.predictedSeconds) : null; }catch(e){ return null; }
+  }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .gm-card { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 16px; padding: 14px 18px; border: 0; border-radius: 24px; background: var(--surface); color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; }
+  .gm-flame { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(150deg, #ffab4a, #f4641f 55%, #cf2a1c); color: #fff; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gm-flame.off { background: var(--color-muted); opacity: .45; }
+  .gm-card span.gm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .gm-card b { font-size: var(--text-md); } .gm-card small { color: var(--color-muted); font-size: var(--text-xs); }
+  .gm-more { flex: none; font-size: var(--text-sm); font-weight: 600; }
+  body.gm-open { overflow: hidden; }
+  .gm-pop { position: fixed; inset: 0; z-index: 1300; display: flex; overflow-y: auto; overscroll-behavior: contain; padding: max(env(safe-area-inset-top), 24px) 24px max(env(safe-area-inset-bottom), 24px); background: linear-gradient(180deg, #ee5a1e, #e0362a 32%, #f4641f 66%, #ee5a1e); color: #fff; text-align: center; animation: gm-in .35s both; }
+  .gm-blobs { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+  .gm-blobs i { position: absolute; width: 100vmax; height: 100vmax; border-radius: 50%; background: radial-gradient(closest-side, var(--c) 10%, transparent); }
+  .gm-blobs i:nth-child(1) { --c: #ffab4a; left: -50vmax; top: -45vmax; animation: gm-a 7s ease-in-out infinite alternate; }
+  .gm-blobs i:nth-child(2) { --c: #e0362a; right: -55vmax; top: -30vmax; animation: gm-b 9s ease-in-out infinite alternate; }
+  .gm-blobs i:nth-child(3) { --c: #3fc35a; right: -45vmax; bottom: -55vmax; animation: gm-a 8s -3s ease-in-out infinite alternate-reverse; }
+  .gm-blobs i:nth-child(4) { --c: #ffc53d; left: -55vmax; bottom: -40vmax; animation: gm-b 10s -2s ease-in-out infinite alternate; }
+  @keyframes gm-a { to { translate: 30vmax 24vmax; scale: 1.2; } } @keyframes gm-b { to { translate: -28vmax 30vmax; scale: .85; } }
+  .gm-body { position: relative; z-index: 1; width: 100%; max-width: 420px; margin: auto; text-shadow: 0 1px 14px rgb(130 40 0 / .45); }
+  .gm-body > * { animation: gm-rise .6s cubic-bezier(.2,.8,.2,1) both; }
+  .gm-body > :nth-child(2) { animation-delay: .08s; } .gm-body > :nth-child(3) { animation-delay: .16s; } .gm-body > :nth-child(4) { animation-delay: .24s; } .gm-body > :nth-child(n+5) { animation-delay: .32s; }
+  .gm-kicker { margin: 0; font-weight: 700; opacity: .9; }
+  .gm-body h2 { margin: 6px 0 18px; font-size: clamp(1.7rem, 7.5vw, 2.4rem); line-height: 1.12; letter-spacing: -.03em; color: #fff; }
+  .gm-big { font-size: 6.5rem; font-weight: 800; line-height: 1; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+  .gm-label { margin: 2px 0 20px; font-size: var(--text-md); font-weight: 600; }
+  .gm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+  .gm-stats div { padding: 12px 6px; border-radius: 18px; background: rgb(255 255 255 / .18); }
+  .gm-stats b { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; } .gm-stats small { font-size: var(--text-xs); }
+  .gm-news { margin: 0 0 8px; padding: 12px 16px; border-radius: 18px; background: #fff; color: #17181a; text-shadow: none; font-weight: 600; font-size: var(--text-sm); }
+  .gm-pop button { font: inherit; cursor: pointer; }
+  .gm-go { display: block; min-width: 220px; min-height: 54px; margin: 22px auto 0; border: 0; border-radius: 999px; background: #17181a; color: #fff; font-weight: 700; text-shadow: none; box-shadow: 0 14px 34px rgb(0 0 0 / .25); }
+  .gm-link { margin-top: 14px; border: 0; background: none; color: #fff; text-decoration: underline; }
+  .gm-confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+  .gm-confetti i { position: absolute; top: -16px; width: 9px; height: 14px; border-radius: 3px; animation: gm-fall 3s cubic-bezier(.3,.4,.6,1) both; }
+  @keyframes gm-fall { to { translate: var(--x) 110vh; rotate: var(--r); } }
+  @keyframes gm-in { from { opacity: 0; } } @keyframes gm-rise { from { opacity: 0; translate: 0 22px; } }
+  .gm-sheet { position: fixed; inset: 0; z-index: 1250; overflow-y: auto; overscroll-behavior: contain; background: var(--color-paper); color: var(--color-ink); padding: max(env(safe-area-inset-top), 16px) 16px max(env(safe-area-inset-bottom), 32px); animation: gm-in .25s both; }
+  .gm-wrap { max-width: 640px; margin: 0 auto; }
+  .gm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .gm-head h2 { margin: 0; font-size: 2rem; letter-spacing: -.03em; }
+  .gm-x { width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--surface); color: inherit; font-size: 1.1rem; cursor: pointer; }
+  .gm-sheet section { margin-bottom: 14px; padding: 18px; border-radius: 26px; background: var(--surface); }
+  .gm-sheet h3 { margin: 0 0 4px; font-size: 1.15rem; }
+  .gm-sheet p { margin: 0 0 12px; color: var(--color-muted); font-size: var(--text-sm); }
+  .gm-sheet .gm-stats div { background: var(--surface-row, rgb(128 128 128 / .12)); text-align: center; }
+  .gm-sheet .gm-stats { margin: 0; }
+  .gm-bar { height: 8px; border-radius: 999px; background: var(--surface-track, rgb(128 128 128 / .2)); overflow: hidden; }
+  .gm-bar i { display: block; height: 100%; border-radius: inherit; }
+  .gm-row { display: flex; justify-content: space-between; gap: 10px; margin: 12px 0 6px; font-size: var(--text-sm); }
+  .gm-row span:last-child { color: var(--color-muted); font-variant-numeric: tabular-nums; }
+  .gm-medals { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .gm-medals span { padding: 6px 12px; border-radius: 999px; background: linear-gradient(150deg, #ffd76a, #f0a020); color: #3b2500; font-size: var(--text-xs); font-weight: 700; }
+  .gm-badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0 14px; }
+  .gm-badge { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border-radius: 18px; background: var(--surface-row, rgb(128 128 128 / .12)); text-align: center; font-size: var(--text-xs); line-height: 1.25; }
+  .gm-badge i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: conic-gradient(var(--disc) calc(var(--part)*1turn), rgb(128 128 128 / .22) 0); font-style: normal; font-weight: 800; }
+  .gm-badge i::before { content: ''; grid-area: 1/1; width: 32px; height: 32px; border-radius: 50%; background: var(--color-paper); }
+  .gm-badge i b { grid-area: 1/1; position: relative; color: var(--color-muted); }
+  .gm-badge.on i { background: var(--disc); } .gm-badge.on i::before { display: none; } .gm-badge.on i b { color: #fff; font-size: 1.1rem; }
+  .gm-badge small { color: var(--color-muted); font-size: .68rem; }
+  .gm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .gm-actions input { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surface-row, rgb(128 128 128 / .12)); color: inherit; font: inherit; font-size: 16px; }
+  .gm-btn { min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--color-ink); color: var(--color-paper); font: inherit; font-weight: 700; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .gm-pop, .gm-pop *, .gm-sheet { animation: none !important; } .gm-confetti { display: none; } }`;
+  document.head.appendChild(css);
+
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = 'gm-card';
+  const anchor = document.getElementById('checkin');
+  if(anchor) anchor.after(card); else document.getElementById('view-today').prepend(card);
+  card.addEventListener('click', ()=> openSheet());
+  function renderCard(){
+    const s = streak(), w = week(monday(todayStr())), c = consistency();
+    card.innerHTML = `<span class="gm-flame ${s.now?'':'off'}">${s.now}</span>
+      <span class="gm-text"><b>${s.now ? `${s.now} day streak` : 'Start your streak'}</b><small>${s.now || w.done ? `${w.done} of ${w.planned} this week${c ? ` · ${c.rate}% last 4 weeks` : ''}` : 'Tick off a session to begin'}</small></span>
+      <span class="gm-more">Awards ›</span>`;
+  }
+
+  function popup(inner, party){
+    document.querySelector('.gm-pop')?.remove();
+    const el = document.createElement('div');
+    el.className = 'gm-pop'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true');
+    el.innerHTML = `<div class="gm-blobs" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="gm-body">${inner}<button type="button" class="gm-go">Nice!</button><button type="button" class="gm-link">See my awards</button></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('gm-open');
+    const close = ()=>{ el.remove(); if(!document.querySelector('.gm-sheet')) document.body.classList.remove('gm-open'); };
+    el.querySelector('.gm-go').addEventListener('click', close);
+    el.querySelector('.gm-link').addEventListener('click', ()=>{ close(); openSheet(); });
+    el.addEventListener('keydown', e=>{ if(e.key==='Escape') close(); });
+    el.querySelector('.gm-go').focus({ preventScroll:true });
+    if(party){
+      const host = document.createElement('div'); host.className = 'gm-confetti';
+      const colours = ['#fff','#ffc53d','#86d94a','#1e8fe1','#17181a'];
+      for(let i=0;i<80;i++){
+        const bit = document.createElement('i');
+        bit.style.cssText = `left:${Math.random()*100}%;background:${colours[i%5]};--x:${(Math.random()-.5)*180}px;--r:${(Math.random()-.5)*1080}deg;animation-delay:${Math.random()*.6}s;`;
+        host.appendChild(bit);
+      }
+      el.appendChild(host);
+      setTimeout(()=>host.remove(), 4200);
+    }
+  }
+  const stats = list => `<div class="gm-stats">${list.map(([v,l])=>`<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>`;
+  function finishPopup(ds, news){
+    const s = streak(), w = week(monday(todayStr())), c = consistency(), left = daysUntil(A().race.date);
+    popup(`<p class="gm-kicker">✓ Done${ds===todayStr() ? ' today' : ' yesterday'}</p><h2>${safe(titleOf(ds))}</h2>
+      <div class="gm-big">${s.now}</div><p class="gm-label">day streak${s.now>1 && s.now>=s.best ? ' · your best' : ''}</p>
+      ${stats([[`${w.done}/${w.planned}`,'this week'], [c ? c.rate+'%' : '–','last 4 weeks'], [left>0 ? left : '–','days to race']])}
+      ${news.map(n=>`<p class="gm-news">${safe(n)}</p>`).join('')}`, true);
+  }
+  function weekPopup(w){
+    popup(`<p class="gm-kicker">Your last week</p><h2>${dayName(w.start)} – ${dayName(step(w.start,6))}</h2>
+      <div class="gm-big">${w.done}<span style="font-size:.45em">/${w.planned}</span></div><p class="gm-label">planned days done</p>
+      ${stats([[hm(w.min),'training'], ...SPORTS.map(d=>[round(w.km[d]), d==='swim'?'km swim':d==='bike'?'km bike':'km run'])].slice(0,3))}
+      ${SPORTS.length>2 ? stats([[round(w.km.run),'km run'], [streak().now,'day streak'], [Math.max(0, daysUntil(A().race.date)),'days to race']]) : ''}`, w.planned && w.done>=w.planned);
+  }
+
+  function shareWeek(){
+    const now = week(monday(todayStr())), w = now.sessions ? now : week(step(monday(todayStr()),-7));
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1350;
+    const g = cv.getContext('2d');
+    const bg = g.createLinearGradient(0,0,0,1350); bg.addColorStop(0,'#cf2a1c'); bg.addColorStop(.45,'#f4641f'); bg.addColorStop(.75,'#27a554'); bg.addColorStop(1,'#14705a');
+    g.fillStyle = bg; g.fillRect(0,0,1080,1350);
+    const glow = (x,y,r,c)=>{ const q = g.createRadialGradient(x,y,0,x,y,r); q.addColorStop(0,c); q.addColorStop(1,'transparent'); g.fillStyle = q; g.fillRect(0,0,1080,1350); };
+    glow(950,120,700,'rgba(255,171,74,.85)'); glow(80,900,650,'rgba(134,217,74,.7)'); glow(1000,1280,700,'rgba(13,85,96,.9)');
+    g.fillStyle = '#fff'; g.textAlign = 'center';
+    const text = (t,y,size,weight=700,alpha=1,x=540)=>{ g.globalAlpha = alpha; g.font = `${weight} ${size}px -apple-system, "Helvetica Neue", Arial, sans-serif`; g.fillText(t,x,y); g.globalAlpha = 1; };
+    text('MY TRAINING WEEK', 130, 36, 700, .85); text(`${dayName(w.start)} – ${dayName(step(w.start,6))}`, 205, 62, 800);
+    text(String(streak().now), 530, 300, 800); text('day streak', 600, 46, 600, .92);
+    const boxes = [[`${w.done}/${w.planned}`,'days done'], [hm(w.min),'training'], ...SPORTS.map(d=>[round(w.km[d])+' km', NAME[d].toLowerCase()])];
+    boxes.slice(0,5).forEach(([v,l],i)=>{
+      const two = boxes.length<=3, cols = i<2 && !two ? 2 : boxes.slice(0,5).length - (two?0:2), row = two || i<2 ? 0 : 1, at = two || i<2 ? i : i-2;
+      const width = (960 - (cols-1)*24)/cols, x = 60 + at*(width+24), y = 690 + row*210;
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.beginPath(); g.roundRect ? g.roundRect(x,y,width,186,36) : g.rect(x,y,width,186); g.fill(); g.fillStyle = '#fff';
+      text(v, y+98, 62, 800, 1, x+width/2); text(l, y+148, 34, 500, .9, x+width/2);
+    });
+    const left = daysUntil(A().race.date);
+    text(left>0 ? `${left} days to ${RACE.label}` : RACE.label, 1200, 48, 700);
+    text('Every session counts.', 1270, 34, 500, .8);
+    const raw = atob(cv.toDataURL('image/png').split(',')[1]);
+    const file = new File([Uint8Array.from(raw, c=>c.charCodeAt(0))], 'my-training-week.png', { type:'image/png' });
+    const save = ()=>{ const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); };
+    if(navigator.canShare && navigator.canShare({ files:[file] })) navigator.share({ files:[file] }).catch(e=>{ if(e.name!=='AbortError') save(); });
+    else save();
+  }
+  function calendarFile(time){
+    const esc = v => String(v).replace(/\\/g,'\\\\').replace(/([;,])/g,'\\$1').replace(/\n/g,'\\n');
+    const fold = l => l.match(/.{1,70}/gu).join('\r\n ');
+    const at = (time || '07:00').replace(':','') + '00', stamp = new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+    const url = location.protocol.startsWith('http') ? location.origin + location.pathname : '';
+    const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Training dashboard//EN','CALSCALE:GREGORIAN'];
+    let count = 0;
+    for(let i=0;i<28;i++){
+      const ds = step(todayStr(), i), p = planned(ds);
+      if(!p || !p.length || isDone(ds)) continue;
+      const c = getDayContent('nico', ds), title = p.map(d=> d==='strength' ? shortTitle(c[d]) : plain(c[d]).split(/\. /)[0]).join(' + ');
+      lines.push('BEGIN:VEVENT', `UID:training-${ds}@dashboard`, `DTSTAMP:${stamp}`, `DTSTART:${ds.replace(/-/g,'')}T${at}`, 'DURATION:PT1H',
+        fold('SUMMARY:'+esc(title)), fold('DESCRIPTION:'+esc(p.map(d=>plain(c[d])).join('\n') + (url ? '\nTick it off: '+url : ''))), ...(url ? ['URL:'+url] : []),
+        'BEGIN:VALARM','ACTION:DISPLAY', fold('DESCRIPTION:'+esc(title)), 'TRIGGER:-PT0M','END:VALARM','END:VEVENT');
+      count++;
+    }
+    lines.push('END:VCALENDAR');
+    return { count, text:lines.join('\r\n') };
+  }
+
+  function openSheet(){
+    document.querySelector('.gm-sheet')?.remove();
+    const s = streak(), c = consistency(), w = week(monday(todayStr())), v = virtual(), p = prediction(), G = game();
+    const first = G.first, gain = p && first ? first.s - p : 0;
+    const colour = d => d==='plan' ? '#f4641f' : `var(--disc-${d})`;
+    const el = document.createElement('div');
+    el.className = 'gm-sheet'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Awards');
+    el.innerHTML = `<div class="gm-wrap">
+      <div class="gm-head"><h2>Awards</h2><button type="button" class="gm-x" data-gm="close" aria-label="Close">✕</button></div>
+      <section><h3>Your streak</h3><p>Planned rest days count. Sick days freeze it. A missed session starts it again.</p>
+        ${stats([[s.now,'days now'], [s.best,'best'], [c ? c.rate+'%' : '–','last 4 weeks']])}</section>
+      <section><h3>Virtual ${safe(RACE.label)}</h3><p>Your training adds up to race distance. Finished ${v.medals.length} ${v.medals.length===1?'time':'times'}.</p>
+        ${SPORTS.map(d=>`<div class="gm-row"><span>${NAME[d]}</span><span>${round(v.lap(d))} / ${round(RACE[d])} km</span></div><div class="gm-bar"><i style="width:${v.lap(d)/RACE[d]*100}%;background:var(--disc-${d})"></i></div>`).join('')}
+        ${v.medals.length ? `<div class="gm-medals">${v.medals.map((ds,i)=>`<span>#${i+1} · ${dayName(ds)}</span>`).join('')}</div>` : ''}</section>
+      <section><h3>Closer to your goal</h3>${p ? `<p>${gain>=60 ? `Your predicted finish is ${Math.round(gain/60)} min faster than when you started.` : 'Your predicted finish, from what you have logged.'}</p>
+        ${stats([[fmtHMS(first ? first.s : p).replace(/:\d\d$/,''),'first prediction'], [fmtHMS(p).replace(/:\d\d$/,''),'now'], [A().splits ? fmtHMS(splitParts('nico') && Object.values(splitParts('nico')).reduce((a,b)=>a+b,0)).replace(/:\d\d$/,'') : '–','goal']])}`
+        : '<p>This starts once you log an easy run with its heart rate. Then you see your predicted finish move.</p>'}</section>
+      <section><h3>Badges</h3>${badges().map(g=>`<div class="gm-row"><span><b>${g.label}</b></span><span>${g.list.filter(b=>b.earned).length} / ${g.list.length}</span></div>
+        <div class="gm-badges">${g.list.map(b=>`<div class="gm-badge ${b.earned?'on':''}" style="--disc:${colour(g.key)};--part:${b.part}"><i><b>${b.earned?'✓':''}</b></i><span>${b.name}</span><small>${b.earned?'earned':b.note}</small></div>`).join('')}</div>`).join('')}</section>
+      <section><h3>${w.sessions ? 'This week' : 'Last week'}</h3><p>A picture of your week to send to friends.</p><div class="gm-actions"><button type="button" class="gm-btn" data-gm="share">Share my week</button></div></section>
+      <section><h3>Reminders</h3><p>Puts your next 4 weeks of training in your calendar, with a reminder.</p><div class="gm-actions"><input type="time" value="${safe(G.time || '07:00')}" aria-label="Reminder time"><button type="button" class="gm-btn" data-gm="calendar">Add to my calendar</button></div><p data-gm-msg style="margin:10px 0 0"></p></section>
+    </div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('gm-open');
+    el.addEventListener('click', e=>{
+      const act = (e.target.closest('[data-gm]') || {dataset:{}}).dataset.gm;
+      if(act==='close'){ el.remove(); document.body.classList.remove('gm-open'); card.focus({ preventScroll:true }); }
+      if(act==='share') shareWeek();
+      if(act==='calendar'){
+        const time = el.querySelector('input[type=time]').value, f = calendarFile(time), msg = el.querySelector('[data-gm-msg]');
+        if(!f.count){ msg.textContent = 'No planned sessions in the next 4 weeks. Add a plan first.'; return; }
+        game().time = time; save();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f.text], {type:'text/calendar'})); a.download = 'training.ics';
+        document.body.appendChild(a); a.click(); a.remove();
+        msg.textContent = `${f.count} training days. Open the file and add them to your calendar.`;
+      }
+    });
+    el.addEventListener('keydown', e=>{ if(e.key==='Escape'){ el.remove(); document.body.classList.remove('gm-open'); } });
+    el.querySelector('.gm-x').focus({ preventScroll:true });
+  }
+
+  const keep = saveData;
+  const save = ()=> keep();
+  let timer = null;
+  function update(){
+    if(document.body.classList.contains('welcoming')) return;
+    const G = game(), today = todayStr(), dates = doneDates(), p = prediction(), medals = virtual().medals.length, earned = earnedIds();
+    const before = JSON.stringify(G);
+    const first = !G.seen;
+    const fresh = first ? [] : dates.filter(d=> !G.seen.includes(d) && d >= step(today,-1));
+    const news = [];
+    if(fresh.length){
+      if(medals > (G.medals||0)) news.push(`🏅 Virtual ${RACE.label} finished, number ${medals}`);
+      const got = earned.filter(id=> !(G.badges||[]).includes(id));
+      if(got.length) news.push(`New badge: ${got.slice(0,3).map(badgeName).join(', ')}${got.length>3 ? ` and ${got.length-3} more` : ''}`);
+      if(p && G.pred && G.pred - p >= 60) news.push(`Predicted finish ${Math.round((G.pred-p)/60)} min faster`);
+    }
+    G.seen = [...new Set([...(G.seen||[]), ...dates])];
+    G.badges = [...new Set([...(G.badges||[]), ...earned])];
+    G.medals = Math.max(G.medals||0, medals);
+    if(p){ G.pred = p; if(!G.first) G.first = { d:today, s:p }; }
+    let recap = null;
+    const mon = monday(today);
+    if(G.week !== mon){
+      const last = week(step(mon,-7));
+      if(G.week && last.sessions) recap = last;
+      G.week = mon;
+    }
+    if(JSON.stringify(G) !== before) save();
+    renderCard();
+    if(fresh.length) finishPopup(fresh[fresh.length-1], news);
+    else if(recap) weekPopup(recap);
+  }
+  saveData = function(){ keep.apply(this, arguments); clearTimeout(timer); timer = setTimeout(update, 600); };
+  renderCard();
+  setTimeout(update, 700);
+})();
+</script>
+<script>
+(()=>{
   const esc = v => String(v==null?'':v).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const clean = v => String(v==null?'':v).replace(/[<>"]/g,'').trim();
   const short = v => String(v||'').replace(/:00$/,'');
@@ -4021,6 +4394,15 @@ countAll();
   const GEAR = [['HR monitor','hartslagmeter'], ['GPS watch','sporthorloge met GPS'], ['Gym','sportschool'], ['Pool','zwembad'], ['Road bike','racefiets'], ['TT bike','tijdritfiets'], ['Indoor trainer','indoor trainer'], ['Power meter','vermogensmeter']];
   const TRI_GEAR = ['Pool','Road bike','TT bike','Indoor trainer','Power meter'];
   const REQUIRED = ['name','race','date','start','dist','target','swim','t1','bike','t2','run','swimNow','bikeNow','marNow','ftp','pace'];
+  const ASK = {
+    course:[['flat','Flat','vlak'], ['rolling','Rolling','glooiend'], ['hilly','Hilly','heuvelachtig']],
+    curHours:[['0-2','0–2 h','0 tot 2 uur'], ['3-5','3–5 h','3 tot 5 uur'], ['6-8','6–8 h','6 tot 8 uur'], ['9-12','9–12 h','9 tot 12 uur'], ['13+','13 h +','13 uur of meer']],
+    longRun:[['0-5','Under 5 km','minder dan 5 km'], ['5-10','5–10 km','5 tot 10 km'], ['10-16','10–16 km','10 tot 16 km'], ['16-24','16–24 km','16 tot 24 km'], ['24+','24 km +','24 km of meer']],
+    longRide:[['0-30','Under 30 km','minder dan 30 km'], ['30-60','30–60 km','30 tot 60 km'], ['60-100','60–100 km','60 tot 100 km'], ['100-150','100–150 km','100 tot 150 km'], ['150+','150 km +','150 km of meer']],
+    longSwim:[['0','Not 400 m yet','kan nog geen 400 m aan één stuk'], ['0.4-1','400 m – 1 km','400 m tot 1 km'], ['1-2','1–2 km','1 tot 2 km'], ['2-3','2–3 km','2 tot 3 km'], ['3+','3 km +','3 km of meer']],
+    sleep:[['<6','Under 6 h','minder dan 6 uur'], ['6-7','6–7 h','6 tot 7 uur'], ['7-8','7–8 h','7 tot 8 uur'], ['8+','8 h +','8 uur of meer']],
+    weekday:[['30','30 min','30 minuten'], ['45','45 min','45 minuten'], ['60','1 h','1 uur'], ['90','1½ h','anderhalf uur'], ['120','2 h +','2 uur of meer']],
+  };
   const word = (list, key, i=1) => (list.find(x=>x[0]===key) || [])[i] || '';
   const isNew = !SAVED_PROFILE;
   const onComputer = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -4150,6 +4532,10 @@ countAll();
   const select = (name, label, options, empty) => `<label class="field"><span>${label}</span><select name="${name}">${empty?'<option value="">–</option>':''}${options.map(([v,l])=>`<option value="${v}" ${PROFILE[name]===v?'selected':''}>${l}</option>`).join('')}</select></label>`;
   const ticks = (name, options) => `<div class="ticks">${options.map(v=>`<label class="tick" ${TRI_GEAR.includes(v)?'data-tri':''}><input type="checkbox" name="${name}" value="${v}" ${listOf(PROFILE[name]).includes(v)?'checked':''}><span>${v}</span></label>`).join('')}</div>`;
   const radios = (name, options, cls) => `<div class="${cls}">${options.map(([v,l,small])=>`<label class="choice"><input type="radio" name="${name}" value="${v}" ${!isNew && PROFILE[name]===v?'checked':''}><span><b>${l}</b>${small?`<small>${small}</small>`:''}</span></label>`).join('')}</div>`;
+  const chips = name => `<div class="ticks">${ASK[name].map(([v,l])=>`<label class="tick"><input type="radio" name="${name}" value="${v}" ${PROFILE[name]===v?'checked':''}><span>${l}</span></label>`).join('')}</div>`;
+  const ask = (name, label, tri) => `<div ${tri?'data-tri':''}>${head(label)}${chips(name)}</div>`;
+  const training = () => ask('curHours','Hours a week, last month') + ask('longRun','Longest run, last month') + ask('longRide','Longest ride, last month', true)
+    + ask('longSwim','Longest swim, last month', true) + ask('sleep','Sleep per night');
   const grid = fields => `<div class="form-grid">${fields}</div>`;
   const head = text => `<div class="modal-section-label">${text}</div>`;
   function toggleTri(form, dist){
@@ -4177,10 +4563,14 @@ countAll();
     ${head('Race')}${grid(select('dist','Distance',Object.entries(DISTANCES).map(([k,v])=>[k,v.label])) + field('race','Race name') + field('date','Race date','date') + field('start','Training starts','date'))}
     ${head('Goal (the splits follow your finish time)')}${grid(field('target','Finish under','text','h:mm') + tri('swim','Swim') + tri('t1','T1') + tri('bike','Bike') + tri('t2','T2') + tri('run','Run'))}
     ${head('Your times today')}${grid(tri('swimNow','Swim') + tri('bikeNow','Bike') + field('marNow','Marathon') + tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','from your age') + field('hr','Easy run max heart rate','number','from max HR') + field('restHr','Resting heart rate','number'))}
+    ${ask('course','The course')}
+    ${training()}
+    ${ask('weekday','Time on a normal weekday')}
     ${head('Your week')}${grid(select('level','Experience',LEVELS.map(l=>[l[0],l[1]]),true) + field('hours','Hours per week','number') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true))}
     ${head('Training days')}${ticks('days', DAYS7.map(d=>d[0]))}
     ${head('Gear and access')}${ticks('gear', GEAR.map(g=>g[0]))}
     ${head('Injuries or health notes')}<textarea name="health" rows="3">${esc(PROFILE.health)}</textarea>
+    ${head('Holidays, other races, busy weeks')}<textarea name="plans" rows="3">${esc(PROFILE.plans)}</textarea>
     <div class="form-actions"><button type="submit" class="btn primary">Save</button></div></form>`);
   const edit = details.querySelector('form');
   toggleTri(edit, PROFILE.dist);
@@ -4214,6 +4604,37 @@ countAll();
     location.reload();
   });
 
+  const PER_DIST = {
+    full:['Zwemmen vanaf het begin, 2 tot 3 keer per week. In de opbouw elke week een koppeltraining (fietsen, direct daarna lopen).',
+      'Langste trainingen vóór de taper (bouw er rustig naartoe): zwemmen 4 km, fietsen 160 tot 180 km, lopen 28 tot 32 km en nooit langer dan 2,5 uur. Taper 2 tot 3 weken.',
+      'Tests: FTP (20 minuten), hardlopen (30 minuten of 10 km) en zwemmen (CSS: 400 m en 200 m).'],
+    half:['Zwemmen vanaf het begin, minimaal 2 keer per week. In de opbouw elke week of om de week een koppeltraining.',
+      'Langste trainingen vóór de taper: zwemmen 2 tot 2,5 km, fietsen 90 tot 110 km, lopen 18 tot 21 km. Taper 10 tot 14 dagen.',
+      'Tests: FTP (20 minuten), hardlopen (30 minuten of 10 km) en zwemmen (CSS: 400 m en 200 m).'],
+    marathon:['Hardlopen 3 tot 5 keer per week plus 1 tot 2 keer kracht. Fietsen mag als extra rustige training, zwemmen niet nodig.',
+      'Langste duurloop vóór de taper: 30 tot 35 km, niet langer dan ongeveer 3 uur. Met blokken op marathontempo. Taper 2 tot 3 weken.',
+      'Tests: 5 km of 10 km zo hard als ik gelijkmatig kan.'],
+    hm:['Hardlopen 3 tot 4 keer per week plus 1 tot 2 keer kracht. Fietsen mag als extra rustige training, zwemmen niet nodig.',
+      'Langste duurloop vóór de taper: 18 tot 22 km, met blokken op halve-marathontempo. Taper 1 tot 2 weken.',
+      'Tests: 5 km zo hard als ik gelijkmatig kan.'],
+  };
+  const pace = sec => `${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(2,'0')}`;
+  function recent(){
+    const from = new Date(); from.setDate(from.getDate()-27);
+    const start = dateObjToStr(from), sum = {}, NL = { swim:'zwemmen', bike:'fietsen', run:'lopen', strength:'kracht' };
+    for(const [ds, rec] of Object.entries(DATA.nico.actuals)){
+      if(ds < start || ds > todayStr()) continue;
+      for(const [k,v] of Object.entries(rec.byDisc || {})){
+        const t = sum[k] || (sum[k] = { n:0, km:0, long:0, min:0 });
+        t.n++; t.km += +v.km||0; t.min += +v.min||0; t.long = Math.max(t.long, +v.km||0);
+      }
+    }
+    const sports = Object.entries(sum).map(([k,t])=>`${NL[k]} ${t.n}x${t.km ? `, ${Math.round(t.km)} km, langste ${Math.round(t.long*10)/10} km` : ''}${t.min ? `, ${Math.round(t.min/60*10)/10} uur` : ''}`);
+    const status = Object.entries(DATA.nico.completion).filter(([ds])=> ds>=start && ds<=todayStr()).map(x=>x[1]);
+    const done = status.filter(x=>x==='done').length, missed = status.filter(x=>x==='missed').length;
+    const tests = DATA.nico.tests.filter(t=>t.result).slice(-6).map(t=>`${t.type} ${t.date}: ${t.result}`);
+    return [sports.length && ['Gedaan in de laatste 4 weken (gelogd)', sports.join('; ')], (done||missed) && ['Afgevinkt', `${done} gedaan, ${missed} gemist`], tests.length && ['Testresultaten', tests.join('; ')]].filter(Boolean);
+  }
   function coachPrompt(){
     const p = PROFILE, d = DIST, missing = 'niet ingevuld';
     const val = (v, unit='') => v ? v + unit : missing;
@@ -4226,15 +4647,23 @@ countAll();
     const lines = [
       ['Leeftijd', val(p.age,' jaar')], ['Geslacht', val(word(SEXES,p.sex,2))], ['Lengte', val(p.height,' cm')],
       ['Gewicht', val(p.weight,' kg') + (p.goalWeight ? `, doel ${p.goalWeight} kg` : '')],
-      ['Race', `${p.race}, ${d.label}, ${p.date}`], ['Doeltijd', `onder ${p.target}`], ['Nu', now],
+      ['Race', `${p.race === d.label ? '' : p.race + ', '}${d.label}, ${p.date} (nog ${Math.max(0, Math.round(daysUntil(p.date)/7))} weken)`], ['Parcours', val(word(ASK.course,p.course,2))],
+      ['Doeltijd', `onder ${p.target}`],
+      ['Racetempo daarvoor', d.swim
+        ? `zwemmen ${short(p.swim)} (${pace(parseHMS(p.swim)/(d.swim*10))} per 100 m), T1 ${short(p.t1)}, fietsen ${short(p.bike)} (${(d.bike/(parseHMS(p.bike)/3600)).toFixed(1)} km/u), T2 ${short(p.t2)}, lopen ${short(p.run)} (${pace(parseHMS(p.run)/d.run)} per km)`
+        : `${pace(parseHMS(p.target)/d.run)} per km`],
+      ['Nu', now],
+      ['Trainingsuren per week de laatste maand', val(word(ASK.curHours,p.curHours,2))], ['Langste duurloop de laatste maand', val(word(ASK.longRun,p.longRun,2))],
+      ...(d.swim ? [['Langste rit de laatste maand', val(word(ASK.longRide,p.longRide,2))], ['Langste zwemtraining de laatste maand', val(word(ASK.longSwim,p.longSwim,2))]] : []),
       ['Rustig looptempo', `${p.pace} per km`],
       ['Maximale hartslag', max ? max + (p.maxHr ? '' : ' (geschat op leeftijd)') : missing], ['Rusthartslag', val(p.restHr)],
-      ['Niveau', val(word(LEVELS,p.level,2))], ['Uren per week', val(p.hours)], ['Trainingsdagen', days || missing],
+      ['Niveau', val(word(LEVELS,p.level,2))], ['Uren per week beschikbaar', val(p.hours)], ['Tijd op een doordeweekse dag', val(word(ASK.weekday,p.weekday,2))], ['Slaap per nacht', val(word(ASK.sleep,p.sleep,2))], ['Trainingsdagen', days || missing],
       ['Lange training op', val(word(DAYS7,p.longDay))], ['Materiaal en toegang', gear || missing],
-      ['Blessures of gezondheid', p.health ? p.health.replace(/\s+/g,' ') : missing], ['Start van het schema', p.start < todayStr() ? todayStr() : p.start],
+      ['Blessures of gezondheid', p.health ? p.health.replace(/\s+/g,' ') : 'geen opgegeven'], ['Vakanties, andere wedstrijden, drukke weken', p.plans ? p.plans.replace(/\s+/g,' ') : 'geen opgegeven'], ['Start van het schema', p.start < todayStr() ? todayStr() : p.start],
+      ...recent(),
     ];
     const rules = COACH_PROMPT.slice(COACH_PROMPT.indexOf('**Regels voor het schema:**'));
-    return `Je bent mijn coach voor triathlon en hardlopen. Maak een trainingsschema dat ik in mijn dashboard kan importeren.\n\n**Mijn profiel:**\n${lines.map(([k,v])=>`- ${k}: ${v}`).join('\n')}\n\nStel alleen vragen over wat ontbreekt en van belang is (vraag altijd naar blessures als die niet zijn ingevuld), en wacht dan op mijn antwoord.\n\n${rules}`;
+    return `Je bent mijn coach voor triathlon en hardlopen. Maak een trainingsschema dat ik in mijn dashboard kan importeren.\n\n**Mijn profiel:**\n${lines.map(([k,v])=>`- ${k}: ${v}`).join('\n')}\n\nStel alleen vragen over wat ontbreekt en echt van belang is, hooguit 5 tegelijk, en wacht dan op mijn antwoord.\n\n${rules.replace('**Geef het schema als', `**Voor mijn afstand (${d.label}):**\n${PER_DIST[p.dist].map(x=>'- '+x).join('\n')}\n\n**Geef het schema als`)}`;
   }
   const codePrompt = () => coachPrompt() + '\n\nSchrijf het JSON-blok naar het bestand plan.json in de map van mijn dashboard (de map met index.html). Het dashboard laadt dat bestand vanzelf. Pas verder niets aan.';
   const convertPrompt = own => 'Zet het trainingsschema hieronder om naar JSON voor mijn dashboard. Verander de trainingen niet en verzin niets bij. '
@@ -4315,7 +4744,7 @@ countAll();
   }
 
   function welcome(start, then){
-    const STEPS = ['goal','you','race','now','week','health','plan'];
+    const STEPS = ['goal','you','race','now','base','week','health','plan'];
     const el = document.createElement('div');
     el.className = 'welcome'; el.setAttribute('role','dialog'); el.setAttribute('aria-modal','true'); el.setAttribute('aria-label','Set up your dashboard');
     const step = (name, title, sub, body, next) => `<section data-step="${name}" hidden><h1 tabindex="-1">${title}</h1>${sub?`<p class="welcome-sub">${sub}</p>`:''}${body}<p class="welcome-error" role="alert"></p>${next?`<div class="welcome-next"><button type="button" class="btn primary big" data-next="${next[0]}">${next[1]}</button></div>`:''}</section>`;
@@ -4336,15 +4765,17 @@ countAll();
           grid(field('name','First name','text','Your name') + field('age','Age','number') + field('height','Height (cm)','number') + field('weight','Weight (kg)','number') + field('goalWeight','Goal weight (kg)','number','optional') + select('sex','Sex',SEXES,true)), ['race','Continue'])}
         ${step('race','Your race and your goal','Only your finish time. The splits are worked out for you.',
           grid(field('race','Race name','text','optional') + field('date','Race date','date') + field('target','Finish under','text','h:mm') + field('start','Training starts','date'))
-          + `<div hidden>${field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run')}</div>`, ['now','Continue'])}
+          + ask('course','The course') + `<div hidden>${field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run')}</div>`, ['now','Continue'])}
         ${step('now','Your times today','How long would this take you now? A guess is fine.',
           radios('level', LEVELS.map(l=>[l[0],l[1],l[3]]), 'choices three compact')
           + grid(tri('swimNow','Swim') + tri('bikeNow','Bike') + field('marNow','Marathon'))
-          + `<details class="more"><summary>More, if you know it</summary>${grid(tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional'))}</details>`, ['week','Continue'])}
+          + `<details class="more"><summary>More, if you know it</summary>${grid(tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional'))}</details>`, ['base','Continue'])}
+        ${step('base','Your training now','So your plan starts where you are and does not overload you. Tap what fits best.', training(), ['week','Continue'])}
         ${step('week','What does your week look like?','',
-          head('Days you can train') + ticks('days', DAYS7.map(d=>d[0])) + grid(field('hours','Hours per week','number','e.g. 8') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true)) + head('What do you have?') + ticks('gear', GEAR.map(g=>g[0])), ['health','Continue'])}
-        ${step('health','Anything to watch out for?','Injuries, complaints or conditions. Your coach takes them into account. Chest pain, fainting or heart trouble: see a doctor before you train.',
-          `<textarea name="health" rows="4" placeholder="e.g. sore achilles since October, or leave empty"></textarea>`, ['create','Create my profile'])}
+          head('Days you can train') + ticks('days', DAYS7.map(d=>d[0])) + ask('weekday','Time on a normal weekday') + grid(field('hours','Hours per week','number','e.g. 8') + select('longDay','Long session day',DAYS7.map(d=>[d[0],d[0]]),true)) + head('What do you have?') + ticks('gear', GEAR.map(g=>g[0])), ['health','Continue'])}
+        ${step('health','Anything to keep in mind?','Both are optional. Chest pain, fainting or heart trouble: see a doctor before you train.',
+          head('Injuries or health') + `<textarea name="health" rows="3" placeholder="e.g. sore achilles since October"></textarea>`
+          + head('Holidays, other races, busy weeks') + `<textarea name="plans" rows="3" placeholder="e.g. skiing 14–21 Feb, 10 km race in April"></textarea>`, ['create','Create my profile'])}
         ${step('plan','Now, your plan.','How do you want to fill your agenda?',
           `<div class="choices three"><button type="button" class="choice" data-next="claude"><span><b>Let Claude make it</b><small>A plan built around your profile</small></span></button><button type="button" class="choice" data-next="own"><span><b>I have a plan</b><small>Paste or upload it</small></span></button><button type="button" class="choice" data-act="later"><span><b>Later</b><small>Look around first</small></span></button></div>`)}
         ${step('claude','Claude does the rest.','Your profile is already in the prompt. It contains your age, weight and health notes.',
