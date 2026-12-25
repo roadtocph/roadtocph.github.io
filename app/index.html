@@ -726,6 +726,25 @@ body:has(.modal-overlay.open) { overflow: hidden; }
 @keyframes sheet { from { transform: translateY(40px); opacity: 0; } }
 .card { overflow-x: auto; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+.now-card h2 { margin-bottom: 2px; }
+.now-basis { margin: 4px 0 0; color: var(--color-muted); font-size: var(--text-xs); line-height: 1.45; }
+.now-total { display: flex; flex-direction: column; gap: 2px; margin: 14px 0 6px; font-size: var(--text-sm); }
+.now-total small { color: var(--color-muted); }
+.now-big { font-size: clamp(1.5rem, 8vw, 2.4rem); font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.now-row { padding: 14px 0; border-top: 1px solid var(--color-rule); }
+.now-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.now-top b { display: flex; align-items: center; gap: 8px; }
+.now-top b i { width: 10px; height: 10px; border-radius: 50%; }
+.now-val { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.now-meta { margin-top: 2px; color: var(--color-muted); font-size: var(--text-sm); }
+.now-meta em, .now-total em { font-style: normal; font-weight: 700; }
+em.behind { color: var(--amber); } em.ahead { color: var(--green); }
+.now-bar { height: 6px; margin-top: 8px; border-radius: 999px; background: var(--color-rule); overflow: hidden; }
+.now-bar i { display: block; height: 100%; }
+.now-add { margin-top: 8px; } .now-add > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.now-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.now-form select, .now-form input { flex: 1 1 140px; min-height: 44px; font-size: 16px; }
+.now-how { margin-top: 14px; } .now-how > summary { cursor: pointer; color: var(--color-muted); font-size: var(--text-sm); font-weight: 600; }
 </style>
 <style>body.run-only .tri-only{display:none!important}body.run-only #zn-tables .grid-2{grid-template-columns:1fr}</style>
 <style>.me-pill { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; padding: 5px 5px 5px var(--space-md); border: 0; border-radius: var(--radius-pill); background: var(--surface); color: var(--color-ink); font: 600 var(--text-xs) var(--font-body, inherit); cursor: pointer; }
@@ -1566,39 +1585,117 @@ function collectZ2Runs(){
   }
   return out.sort((a,b)=> a.date < b.date ? -1 : 1);
 }
-function fxFromZ2(z2Now, consistency, z){
-  const refSec = paceToSec(z.refZ2), refRace = parseHMS(z.refRace), tgt = paceToSec(z.targetPace);
-  if(!refSec || !refRace || !tgt || !z2Now) return null;
-  const projectedZ2 = z2Now > refSec ? z2Now + (refSec - z2Now)*consistency : z2Now;
-  return { z2Now, projectedZ2, consistency, refRace,
-           today: refRace*z2Now/refSec,
-           predictedSeconds: refRace*projectedZ2/refSec,
-           bestCase: refRace,
-           ifTarget: refRace*tgt/refSec };
+const oxygen = v => -4.6 + 0.182258*v + 0.000104*v*v;
+function vdotOf(metres, sec){
+  const t = sec/60;
+  return oxygen(metres/t) / (0.8 + 0.1894393*Math.exp(-0.012778*t) + 0.2989558*Math.exp(-0.1932605*t));
 }
-function nowSplits(z){
-  const swim = parseHMS(z.swimNow), bike = parseHMS(z.bikeNow), mar = parseHMS(z.marathonNow);
-  const f = parseFloat(z.runFactor) || 1.2, g = splitParts('nico');
-  if(!mar || (DIST.swim && (!swim || !bike))) return null;
-  const run = mar*f, trans = g.t1 + g.t2;
-  return { swim, bike, run, trans, total: swim+bike+run+trans, bikeIsPlaceholder: !z.bikeUserSet };
+function secondsFor(vdot, metres){
+  let lo = metres*0.15, hi = metres*0.9;
+  for(let i=0;i<40;i++){ const mid = (lo+hi)/2; if(vdotOf(metres, mid) > vdot) lo = mid; else hi = mid; }
+  return (lo+hi)/2;
+}
+const median = list => { const s = [...list].sort((a,b)=>a-b), m = s.length>>1; return s.length%2 ? s[m] : (s[m-1]+s[m])/2; };
+const sinceDay = (asOf, days) => dateObjToStr(addDays(parseDate(asOf || todayStr()), 1-days));
+function loggedSport(disc, asOf, days){
+  const from = sinceDay(asOf, days), to = asOf || todayStr();
+  return Object.entries(DATA.nico.actuals)
+    .filter(([d,r])=> d>=from && d<=to && r && r.byDisc && r.byDisc[disc])
+    .map(([d,r])=> Object.assign({ date:d }, r.byDisc[disc]))
+    .sort((a,b)=> a.date<b.date ? -1 : 1);
+}
+function testResults(match, asOf, days){
+  const from = sinceDay(asOf, days), to = asOf || todayStr();
+  return DATA.nico.tests.filter(t=> t.result && t.date>=from && t.date<=to && match.test(t.type||'')).sort((a,b)=> a.date<b.date ? -1 : 1);
+}
+function testSeconds(text, metres){
+  const m = String(text||'').match(/(\d{1,3}):(\d{2})(?::(\d{2}))?/);
+  if(!m) return 0;
+  if(m[3]!==undefined) return +m[1]*3600 + +m[2]*60 + +m[3];
+  return metres>=10000 && +m[1]<7 ? +m[1]*3600 + +m[2]*60 : +m[1]*60 + +m[2];
+}
+function heartRange(){
+  const top = Math.max(0, ...Object.values(DATA.nico.actuals).flatMap(r=> Object.values((r && r.byDisc) || {}).map(b=> +b.hr || 0)));
+  const max = Math.max(+z2Settings().maxHr || 0, top>=175 ? top : 0);
+  return max ? { max, rest:+DATA.nico.metrics.restingHR || 55 } : null;
+}
+function runNow(asOf){
+  const R = RACE_DISTANCES_KM.nico.run, tri = RACE_DISTANCES_KM.nico.swim>0, h = heartRange();
+  const runs = loggedSport('run', asOf, 56);
+  const usable = !h ? [] : runs.map(r=>{
+    const pace = r.paceSec || (r.min && r.km ? r.min*60/r.km : 0);
+    const effort = (r.hr - h.rest)/(h.max - h.rest);
+    if(!(r.km>=3 && pace && r.hr && effort>=0.45 && effort<=0.97)) return null;
+    return { date:r.date, vdot:3.5 + (oxygen(60000/pace)-3.5)/effort };
+  }).filter(x=> x && x.vdot>20 && x.vdot<80);
+  const span = usable.length ? (parseDate(usable[usable.length-1].date) - parseDate(usable[0].date))/86400000 : 0;
+  const test = testResults(/^(?!.*(swim|bike|ftp|ride|cycl|zwem|fiets))(?=.*(test|race|marathon)).*(\d\s?km?\b|marathon)/i, asOf, 112).map(t=>{
+    const metres = /half/i.test(t.type) ? 21097 : /marathon/i.test(t.type) ? 42195 : parseFloat((t.type.match(/(\d+(?:\.\d+)?)\s?km?\b/i)||[])[1])*1000;
+    const sec = testSeconds(t.result, metres);
+    return metres>=1500 && sec ? { type:t.type, date:t.date, vdot:vdotOf(metres, sec) } : null;
+  }).filter(x=> x && x.vdot>20 && x.vdot<85).pop();
+  const enough = usable.length>=4 && span>=14;
+  if(!test && !enough){
+    return { sec:null, have:Math.min(1, usable.length/4*(span>=14 ? 1 : 0.75)),
+      need: !h ? 'Add your age or maximum heart rate to your profile.'
+        : usable.length>=4 ? 'Your runs must cover at least 2 weeks. Or add a 5 or 10 km test.'
+        : `${usable.length} of 4 runs with distance, time and heart rate. Or add a 5 or 10 km test.` };
+  }
+  const fromRuns = enough ? median(usable.map(x=>x.vdot)) : null;
+  const vdot = !test ? fromRuns : fromRuns ? test.vdot*0.75 + fromRuns*0.25 : test.vdot;
+  const longest = Math.max(0, ...runs.map(r=>+r.km||0));
+  const weekly = loggedSport('run', asOf, 28).reduce((n,r)=>n+(+r.km||0), 0)/4;
+  const penalty = 0.08*(1-Math.min(1, longest/Math.min(32, R*0.75))) + 0.05*(1-Math.min(1, weekly/(R>30 ? 55 : 30)));
+  const off = tri ? parseFloat(z2Settings().runFactor) || 1.2 : 1;
+  const sec = secondsFor(vdot, tri ? 42195 : R*1000) * (1+penalty) * off;
+  return { sec:Math.round(sec), good: !!test,
+    basis:`${test ? `${test.type}, ${fmtNiceDate(test.date)}` : `${usable.length} runs with heart rate`}, longest run ${Math.round(longest*10)/10} km, ${Math.round(weekly)} km a week` };
+}
+function bikeNow(asOf){
+  const B = RACE_DISTANCES_KM.nico.bike, share = (typeof DIST!=='undefined' && DIST.bikeIF) || 0.72;
+  const rides = loggedSport('bike', asOf, 56).filter(r=> (+r.min||0)>=45);
+  const test = testResults(/ftp/i, asOf, 168).filter(t=> parseFloat(t.result)>60).pop();
+  const longest = Math.max(0, ...rides.map(r=> +r.km || r.min*28/60));
+  const penalty = 1 + 0.06*(1-Math.min(1, longest/(B*0.75)));
+  const long = longest ? `longest ride ${Math.round(longest)} km` : 'no long ride logged yet';
+  if(test){
+    const ftp = parseFloat(test.result), split = bikeSplitForWatts('nico', ftp*share);
+    if(split) return { sec:Math.round(split*1.03*penalty), good:true, basis:`FTP ${Math.round(ftp)} W (test ${fmtNiceDate(test.date)}), ${long}` };
+  }
+  if(rides.some(r=> r.watts)) return { sec:null, have:0, need:'Add an FTP or 20-minute test. Average watts of normal rides are not precise enough.' };
+  const timed = rides.filter(r=> r.km>0);
+  if(timed.length>=4){
+    const speed = median(timed.map(r=> r.km/(r.min/60)));
+    return { sec:Math.round(B/speed*3600*penalty), good:false, basis:`${timed.length} rides, ${speed.toFixed(1)} km/h on average, ${long}` };
+  }
+  return { sec:null, have:timed.length/4, need:`${timed.length} of 4 rides of 45 minutes or longer, with distance. Or add an FTP test.` };
+}
+function swimNow(asOf){
+  const S = RACE_DISTANCES_KM.nico.swim, slower = S>3 ? 7 : 4;
+  const last = re => { const t = testResults(re, asOf, 112).pop(); const sec = t ? testSeconds(t.result, 400) : 0; return sec>=100 && sec<=1200 ? { t, sec } : null; };
+  const t400 = last(/400/), t200 = last(/swim.*200|200.*swim/i);
+  const typed = paceToSec(DATA.nico.metrics.css);
+  if((t400 && t400.sec>=240) || typed){
+    const css = t400 && t400.sec>=240 ? (t200 && t200.sec && t400.sec>t200.sec ? (t400.sec-t200.sec)/2 : t400.sec/4+3) : typed;
+    return { sec:Math.round((css+slower)*S*10), good: !!(t400 && t200), basis: t400 && t400.sec>=240 ? `400 m test, ${fmtNiceDate(t400.t.date)}` : 'your critical swim speed' };
+  }
+  const swims = loggedSport('swim', asOf, 56).filter(s=> s.km>=0.8 && s.min);
+  if(swims.length>=3) return { sec:Math.round(median(swims.map(s=> s.min*60/(s.km*10)))*S*10), good:false, basis:`${swims.length} swims of 800 m or more` };
+  return { sec:null, have:swims.length/3, need:`${swims.length} of 3 swims of 800 m or more, with distance and time. Or add a 400 m test.` };
+}
+function raceNow(asOf){
+  const sports = ['swim','bike','run'].filter(d=> RACE_DISTANCES_KM.nico[d]>0), out = { sports };
+  for(const d of sports) out[d] = { swim:swimNow, bike:bikeNow, run:runNow }[d](asOf);
+  const g = splitParts('nico');
+  out.trans = sports.length>1 ? g.t1+g.t2 : 0;
+  out.total = sports.every(d=>out[d].sec) ? sports.reduce((n,d)=>n+out[d].sec, out.trans) : null;
+  return out;
 }
 function fitnessForecast(asOf){
-  const z = z2Settings();
-  const runs = collectZ2Runs().filter(r=> !asOf || r.date <= asOf);
-  if(!runs.length) return null;
-  const recent = runs.slice(-3);
-  const z2Now = recent.reduce((a,r)=>a+r.paceSec,0)/recent.length;
-  const c = computeCompliance('nico', asOf);
-  const consistency = c.total >= MIN_SESSIONS_FOR_FORECAST ? c.rate : 0.75;
-  const fx = fxFromZ2(z2Now, consistency, z);
-  const ns = !asOf && fx ? nowSplits(z) : null;
-  if(ns){
-    fx.splits = ns;
-    fx.today = ns.total;
-    fx.predictedSeconds = ns.total;
-  }
-  return fx;
+  const n = raceNow(asOf);
+  if(!n.total) return null;
+  const splits = { swim:n.swim ? n.swim.sec : 0, bike:n.bike ? n.bike.sec : 0, run:n.run.sec, trans:n.trans, total:n.total };
+  return { today:n.total, predictedSeconds:n.total, splits };
 }
 let z2Chart = null;
 function paceAtCap(r, cap){
@@ -1667,9 +1764,6 @@ function renderZ2Page(){
           <div class="metric-box"><div class="label">Max HR (bpm)</div><input data-z2="maxHr" value="${z.maxHr}"></div>
           <div class="metric-box tri-only"><div class="label">FTP goal for race (W)</div><input data-z2="ftpGoal" value="${z.ftpGoal}"></div>
           <div class="metric-box tri-only"><div class="label">Race bike power target (W)</div><input data-z2="raceBikeW" value="${z.raceBikeW}"></div>
-          <div class="metric-box tri-only"><div class="label">Swim leg now</div><input data-z2="swimNow" value="${z.swimNow}"></div>
-          <div class="metric-box tri-only"><div class="label">Bike leg now ${z.bikeUserSet?'':'<span style="color:var(--amber);">(placeholder)</span>'}</div><input data-z2="bikeNow" value="${z.bikeNow}"></div>
-          <div class="metric-box"><div class="label">${DIST.swim ? 'Marathon' : DIST.label} time now</div><input data-z2="marathonNow" value="${z.marathonNow}"></div>
           <div class="metric-box tri-only"><div class="label">Race run vs marathon (×)</div><input data-z2="runFactor" value="${z.runFactor}"></div>
         </div>
       </div>
@@ -1681,7 +1775,7 @@ function renderZ2Page(){
     </details>`;
   document.getElementById('z2-more').addEventListener('toggle', e=>{ z2More = e.target.open; });
   el.querySelectorAll('[data-z2]').forEach(inp=>{
-    inp.addEventListener('change', ()=>{ DATA.nico.z2[inp.dataset.z2] = inp.value.trim(); if(inp.dataset.z2==='bikeNow') DATA.nico.z2.bikeUserSet = true; saveData(); renderProgressPage(); });
+    inp.addEventListener('change', ()=>{ DATA.nico.z2[inp.dataset.z2] = inp.value.trim(); saveData(); renderProgressPage(); });
   });
   document.getElementById('z2-view').addEventListener('change', e=>{ z2View = e.target.value; renderZ2Page(); });
 
@@ -1814,20 +1908,54 @@ function renderProgressPage(){
 function renderNowCard(){
   const el = document.getElementById('pg-now');
   if(!el) return;
-  const z = z2Settings(), ns = nowSplits(z), g = splitParts('nico');
-  if(!ns){ el.innerHTML = ''; return; }
-  const goalTotal = Object.values(g).reduce((a,b)=>a+b,0);
-  const row = (label, now, goal, src)=>`<tr><td style="font-weight:600;">${label}</td><td>${fmtHMS(now)}</td><td style="color:var(--sub);">${fmtHMS(goal)}</td><td style="color:var(--amber);">+${fmtHMS(now-goal)}</td><td style="color:var(--sub);font-size:var(--text-xs);">${src}</td></tr>`;
-  el.innerHTML = `<div class="card" style="margin-bottom:18px;">
+  const now = raceNow(), g = splitParts('nico');
+  const goal = now.sports.reduce((n,d)=>n+g[d], now.trans);
+  const short = s => fmtHMS(s).replace(/^0:/,'');
+  const gap = (n, target) => Math.abs(n-target)<30 ? '<em class="ahead">on goal</em>' : n>target ? `<em class="behind">${short(n-target)} to gain</em>` : `<em class="ahead">${short(target-n)} ahead</em>`;
+  const NAME = { swim:'Swim', bike:'Bike', run:'Run' };
+  const measured = now.sports.filter(d=>now[d].sec).length;
+  const row = d => { const x = now[d]; return `<div class="now-row">
+    <div class="now-top"><b><i style="background:var(--disc-${d})"></i>${NAME[d]}</b><span class="now-val">${x.sec ? short(x.sec) : '–'}</span></div>
+    <div class="now-top now-meta"><span>Goal ${short(g[d])}</span>${x.sec ? gap(x.sec, g[d]) : '<span>not enough data</span>'}</div>
+    ${x.sec ? '' : `<div class="now-bar"><i style="width:${Math.round(x.have*100)}%;background:var(--disc-${d})"></i></div>`}
+    <div class="now-basis">${x.sec ? `${x.good ? 'Test-based' : 'Rough'} estimate from ${workoutEsc(x.basis)}.` : workoutEsc(x.need)}</div></div>`; };
+  const tests = [];
+  if(now.sports.includes('swim')) tests.push(['Swim 400 m test','Swim 400 m (time)','7:45'], ['Swim 200 m test','Swim 200 m (time)','3:40']);
+  if(now.sports.includes('bike')) tests.push(['20 min','Bike 20-minute test (average watts)','240'], ['FTP test','Bike FTP (watts)','230']);
+  tests.push(['5 km test','Run 5 km (time)','24:30'], ['10 km test','Run 10 km (time)','51:00'], ['Half marathon','Half marathon (time)','1:52:00'], ['Marathon','Marathon (time)','4:05:00']);
+  el.innerHTML = `<div class="card now-card" style="margin-bottom:18px;">
     <h2>If you raced today</h2>
-    <table><thead><tr><th></th><th>Now</th><th>Goal</th><th>Gap</th><th>Based on</th></tr></thead><tbody>
-      ${DIST.swim ? row('Swim', ns.swim, g.swim, 'your estimate') : ''}
-      ${!DIST.bike ? '' : row('Bike', ns.bike, g.bike, ns.bikeIsPlaceholder ? '<span style="color:var(--amber);">placeholder until the FTP test</span>' : 'your estimate')}
-      ${row('Run', ns.run, g.run, DIST.swim ? `Marathon ${z.marathonNow} × ${z.runFactor}` : 'your current time')}
-      ${DIST.swim ? row('Transitions', ns.trans, g.t1+g.t2, 'goal value') : ''}
-      <tr style="border-top:1px solid var(--border);"><td style="font-weight:600;">Total</td><td style="font-weight:600;">${fmtHMS(ns.total)}</td><td style="color:var(--sub);">${fmtHMS(goalTotal)}</td><td style="color:var(--amber);">+${fmtHMS(ns.total-goalTotal)}</td><td></td></tr>
-    </tbody></table>
+    <p class="now-basis">Only from what you have logged or tested. No guesses.</p>
+    <div class="now-total">
+      <span class="now-big">${now.total ? fmtHMS(now.total) : 'Not enough data yet'}</span>
+      <span>${now.total ? `Goal ${fmtHMS(goal)} · ${gap(now.total, goal)}` : `${measured} of ${now.sports.length} ${now.sports.length>1 ? 'sports' : 'sport'} measured · goal ${fmtHMS(goal)}`}</span>
+      ${now.total && now.trans ? `<small>Includes ${Math.round(now.trans/60)} min for transitions, as planned.</small>` : ''}
+    </div>
+    ${now.sports.map(row).join('')}
+    <details class="now-add"><summary class="btn">Add a test result</summary>
+      <form class="now-form"><select aria-label="Test">${tests.map(([v,l,ex])=>`<option value="${v}" data-ex="${ex}">${l}</option>`).join('')}</select>
+      <input aria-label="Result" placeholder="${tests[0][2]}" inputmode="numbers-and-punctuation"><button type="submit" class="btn primary">Save</button></form>
+      <p class="now-basis now-error" role="alert"></p></details>
+    <details class="now-how"><summary>How is this worked out?</summary>
+      <p class="now-basis">Run: your VO2max from pace and heart rate, or from a test, turned into a race time with Jack Daniels' VDOT formula. Short long runs and low volume add time${now.sports.length>1 ? ', and so does running after the bike' : ''}.</p>
+      ${now.sports.length>1 ? '<p class="now-basis">Bike: your FTP from a test, turned into speed for your weight. Without a power meter: the speed of your rides. Swim: your pace from a 400 m test or from logged swims.</p>' : ''}
+      <p class="now-basis">Garmin and Strava keep their own formulas secret, so their numbers can differ.</p></details>
   </div>`;
+  const form = el.querySelector('.now-form'), pick = form.querySelector('select'), input = form.querySelector('input');
+  pick.addEventListener('change', ()=>{ input.placeholder = pick.selectedOptions[0].dataset.ex; });
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const type = pick.value, value = input.value.trim().replace(/[.,]/g,':');
+    const watts = type==='FTP test' || type==='20 min';
+    const ok = watts ? +value>=80 && +value<=550 : /^\d{1,3}:\d{2}(:\d{2})?$/.test(value);
+    if(!ok){ el.querySelector('.now-error').textContent = watts ? 'Type the watts as a number, for example ' + pick.selectedOptions[0].dataset.ex + '.' : 'Type a time, for example ' + pick.selectedOptions[0].dataset.ex + '.'; return; }
+    DATA.nico.tests.push(type==='20 min'
+      ? { id:cryptoId(), date:todayStr(), type:'FTP test', result:String(Math.round(value*0.95)), notes:`95% of ${value} W over 20 minutes` }
+      : { id:cryptoId(), date:todayStr(), type, result:value, notes:'' });
+    saveData();
+    renderProgressPage(); renderOverview(); renderForecast('nico');
+    if(document.querySelector('#nico-tests-table tbody')) renderTestsTable('nico');
+  });
 }
 function renderDistanceChart(){
   const colors = { run:CH.run, bike:CH.bike, swim:CH.swim };
@@ -1872,21 +2000,21 @@ function renderForecastChart(){
   const z = z2Settings();
   const goal = Object.values(splitParts('nico')).reduce((x,y)=>x+y,0);
   const stats = document.getElementById('pg-fc-stats');
-  const pts = [];
-  const bfx = fxFromZ2(paceToSec(z.basePace), 0.75, z);
-  if(bfx) pts.push({ x:parseDate(z.baseDate).getTime(), y:Math.round(bfx.today) });
-  const allRuns = collectZ2Runs();
-  allRuns.forEach((r,i)=>{
-    const fx = i===allRuns.length-1 ? fitnessForecast() : fitnessForecast(r.date);
-    if(fx) pts.push({ x:parseDate(r.date).getTime(), y:Math.round(fx.today) });
-  });
+  const pts = [], first = Object.keys(DATA.nico.actuals).sort()[0];
+  if(first){
+    for(let d = addDays(mondayOf(parseDate(first)), 6); dateObjToStr(d) < todayStr(); d = addDays(d, 7)){
+      const then = fitnessForecast(dateObjToStr(d));
+      if(then) pts.push({ x:d.getTime(), y:then.today });
+    }
+  }
   const fx = fitnessForecast();
-  if(!fx || !pts.length){
-    stats.textContent = 'Log a Z2 run to start the chart.';
+  if(fx) pts.push({ x:parseDate(todayStr()).getTime(), y:fx.today });
+  if(!fx){
+    stats.textContent = 'Not enough data yet. The line starts once every sport is measured.';
     progressChart('pg-fc-chart', { type:'line', data:{ datasets:[] }, options:{ maintainAspectRatio:false } });
     return;
   }
-  stats.innerHTML = `If raced today: <b>${fmtHMS(fx.today)}</b>. Goal: <b>${fmtHMS(goal)}</b>. Gap: <b>${fmtHMS(fx.today-goal)}</b>.`;
+  stats.innerHTML = `If raced today: <b>${fmtHMS(fx.today)}</b>. Goal: <b>${fmtHMS(goal)}</b>. ${fx.today>goal ? `Gap: <b>${fmtHMS(fx.today-goal)}</b>` : `Ahead by <b>${fmtHMS(goal-fx.today)}</b>`}.`;
   const t0 = pts[0].x, t1 = parseDate(DATA.nico.race.date).getTime();
   const all = pts.map(p=>p.y).concat([goal]);
   progressChart('pg-fc-chart', {
@@ -1923,7 +2051,7 @@ function currentFtp(){
   const tests = DATA.nico.tests.filter(t=>/ftp/i.test(t.type||'') && t.date && parseFloat(t.result)>0).sort((a,b)=>a.date.localeCompare(b.date));
   if(tests.length){ const t = tests[tests.length-1]; return { w:parseFloat(t.result), src:`FTP test, ${fmtNiceDate(t.date)}` }; }
   const m = parseFloat(DATA.nico.metrics.ftp);
-  if(m>0) return { w:m, src:'Key Metrics (you entered it)' };
+  if(m>0) return { w:m, src:'your estimate, not tested yet' };
   return { w:PROFILE.ftp, src:'your estimate' };
 }
 function easyRunPaceNow(){
@@ -2132,9 +2260,7 @@ function getForecast(who){
     const fx = fitnessForecast();
     const parts = splitParts(who);
     const goalSeconds = Object.values(parts).reduce((a,b)=>a+b,0);
-    if(fx) return { ready:true, compliance:c, factor:goalSeconds ? fx.today/goalSeconds : 1, goalSeconds, predictedSeconds:fx.today, parts, fitness:fx };
-    const est = nowSplits(z2Settings());
-    if(est && goalSeconds) return { ready:true, compliance:c, factor:est.total/goalSeconds, goalSeconds, predictedSeconds:est.total, parts, estimate:true };
+    return { ready:true, compliance:c, factor: fx && goalSeconds ? fx.today/goalSeconds : 1, goalSeconds, predictedSeconds: fx ? fx.today : null, parts, fitness:fx };
   }
   if(c.total < MIN_SESSIONS_FOR_FORECAST) return { ready:false, compliance:c };
   const factor = 1 + (1-c.rate)*FORECAST_K;
@@ -3123,16 +3249,11 @@ function renderForecast(who){
     return;
   }
   const pct = Math.round((f.compliance.rate||0)*100);
+  const now = who==='nico' ? raceNow() : null;
   let splitsHtml = '';
-  if(f.parts && f.goalSeconds){
-    const p = f.parts, ns = f.fitness && f.fitness.splits;
-    splitsHtml = `
-      <div class="forecast-splits">
-        <div class="tri-only"><span>Swim</span><b>${fmtHMS(ns ? ns.swim : p.swim*f.factor)}</b></div>
-        <div class="tri-only"><span>Bike</span><b>${fmtHMS(ns ? ns.bike : p.bike*f.factor)}</b></div>
-        <div><span>Run</span><b>${fmtHMS(ns ? ns.run : p.run*f.factor)}</b></div>
-        <div class="tri-only"><span>Transitions</span><b>${fmtHMS(ns ? ns.trans : (p.t1+p.t2)*f.factor)}</b></div>
-      </div>`;
+  if(now){
+    const box = (name, sec)=> `<div><span>${name}</span><b>${sec ? fmtHMS(sec) : '–'}</b></div>`;
+    splitsHtml = `<div class="forecast-splits">${now.sports.map(d=>box({swim:'Swim',bike:'Bike',run:'Run'}[d], now[d].sec)).join('')}${now.trans ? box('Transitions', now.trans) : ''}</div>`;
   }
   body.innerHTML = `
     <div class="forecast-stats">
@@ -3142,9 +3263,9 @@ function renderForecast(who){
       <div class="stat"><div class="label">Compliance</div><div class="value">${pct}%</div></div>
     </div>
     <div class="forecast-predicted">
-      <div class="label" style="font-size:var(--text-xs); color:var(--sub); ">${f.fitness || f.estimate ? 'If you raced today' : 'Estimated Finish Time'}</div>
-      <div class="predicted-value">${f.predictedSeconds ? fmtHMS(f.predictedSeconds) : 'Set a goal time first'}</div>
-      ${f.goalSeconds ? `<div class="predicted-delta">${f.predictedSeconds<=f.goalSeconds ? 'On pace for goal ✓' : (fmtHMS(f.predictedSeconds-f.goalSeconds)+(f.fitness || f.estimate ? ' slower than goal' : ' slower than goal, based on consistency so far'))}</div>` : ''}
+      <div class="label" style="font-size:var(--text-xs); color:var(--sub); ">If you raced today</div>
+      <div class="predicted-value">${f.predictedSeconds ? fmtHMS(f.predictedSeconds) : 'Not enough data'}</div>
+      <div class="predicted-delta">${!f.predictedSeconds ? 'See Progress for what is still needed.' : !f.goalSeconds ? '' : f.predictedSeconds<=f.goalSeconds ? 'On pace for goal ✓' : fmtHMS(f.predictedSeconds-f.goalSeconds)+' slower than goal'}</div>
     </div>
     ${splitsHtml}
 
@@ -3173,7 +3294,7 @@ function renderOverview(){
   function forecastStatText(who){
     const f = getForecast(who);
     if(!f.ready) return 'Log training';
-    if(!f.predictedSeconds) return 'Set goal first';
+    if(!f.predictedSeconds) return f.goalSeconds || who==='nico' ? 'Need data' : 'Set goal first';
     return fmtHMS(f.predictedSeconds);
   }
   document.getElementById('ov-nico-forecast').textContent = forecastStatText('nico');
@@ -4066,7 +4187,7 @@ countAll();
       else if(!frozen(ds)){
         const p = planned(ds);
         if(A().completion[ds]==='missed' || (p && p.length && ds<today)) now = 0;
-        else if(p && !p.length && now) now++;
+        else if(p && !p.length && now && week(dateObjToStr(mondayOf(parseDate(ds)))).planned) now++;
       }
       best = Math.max(best, now);
     }
@@ -4213,6 +4334,12 @@ countAll();
       <span class="gm-more">Awards ›</span>`;
   }
 
+  const trophy = document.createElement('button');
+  trophy.type = 'button'; trophy.className = 'icon-btn'; trophy.title = 'Awards'; trophy.setAttribute('aria-label','Awards');
+  trophy.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 13v4M8 21h8M10 17h4v4h-4z"/></svg>';
+  trophy.addEventListener('click', ()=> openSheet());
+  document.getElementById('theme-toggle')?.before(trophy);
+
   function popup(inner, party){
     document.querySelector('.gm-pop')?.remove();
     const el = document.createElement('div');
@@ -4243,7 +4370,7 @@ countAll();
     const s = streak(), w = week(monday(todayStr())), c = consistency(), left = daysUntil(A().race.date);
     popup(`<p class="gm-kicker">✓ Done${ds===todayStr() ? ' today' : ' yesterday'}</p><h2>${safe(titleOf(ds))}</h2>
       <div class="gm-big">${s.now}</div><p class="gm-label">day streak${s.now>1 && s.now>=s.best ? ' · your best' : ''}</p>
-      ${stats([[`${w.done}/${w.planned}`,'this week'], [c ? c.rate+'%' : '–','last 4 weeks'], [left>0 ? left : '–','days to race']])}
+      ${stats([[w.planned ? `${w.done}/${w.planned}` : w.done,'this week'], [c ? c.rate+'%' : '–','last 4 weeks'], [left>0 ? left : '–','days to race']])}
       ${news.map(n=>`<p class="gm-news">${safe(n)}</p>`).join('')}`, true);
   }
   function weekPopup(w){
@@ -4317,7 +4444,7 @@ countAll();
         ${v.medals.length ? `<div class="gm-medals">${v.medals.map((ds,i)=>`<span>#${i+1} · ${dayName(ds)}</span>`).join('')}</div>` : ''}</section>
       <section><h3>Closer to your goal</h3>${p ? `<p>${gain>=60 ? `Your predicted finish is ${Math.round(gain/60)} min faster than when you started.` : 'Your predicted finish, from what you have logged.'}</p>
         ${stats([[fmtHMS(first ? first.s : p).replace(/:\d\d$/,''),'first prediction'], [fmtHMS(p).replace(/:\d\d$/,''),'now'], [A().splits ? fmtHMS(splitParts('nico') && Object.values(splitParts('nico')).reduce((a,b)=>a+b,0)).replace(/:\d\d$/,'') : '–','goal']])}`
-        : '<p>This starts once you log an easy run with its heart rate. Then you see your predicted finish move.</p>'}</section>
+        : '<p>This starts once the Progress page has enough data. Then you see your predicted finish move.</p>'}</section>
       <section><h3>Badges</h3>${badges().map(g=>`<div class="gm-row"><span><b>${g.label}</b></span><span>${g.list.filter(b=>b.earned).length} / ${g.list.length}</span></div>
         <div class="gm-badges">${g.list.map(b=>`<div class="gm-badge ${b.earned?'on':''}" style="--disc:${colour(g.key)};--part:${b.part}"><i><b>${b.earned?'✓':''}</b></i><span>${b.name}</span><small>${b.earned?'earned':b.note}</small></div>`).join('')}</div>`).join('')}</section>
       <section><h3>${w.sessions ? 'This week' : 'Last week'}</h3><p>A picture of your week to send to friends.</p><div class="gm-actions"><button type="button" class="gm-btn" data-gm="share">Share my week</button></div></section>
@@ -4349,6 +4476,7 @@ countAll();
     if(document.body.classList.contains('welcoming')) return;
     const G = game(), today = todayStr(), dates = doneDates(), p = prediction(), medals = virtual().medals.length, earned = earnedIds();
     const before = JSON.stringify(G);
+    if(G.model!==2){ delete G.pred; delete G.first; G.model = 2; }
     const first = !G.seen;
     const fresh = first ? [] : dates.filter(d=> !G.seen.includes(d) && d >= step(today,-1));
     const news = [];
@@ -4766,7 +4894,7 @@ countAll();
         ${step('race','Your race and your goal','Only your finish time. The splits are worked out for you.',
           grid(field('race','Race name','text','optional') + field('date','Race date','date') + field('target','Finish under','text','h:mm') + field('start','Training starts','date'))
           + ask('course','The course') + `<div hidden>${field('swim','Swim') + field('t1','T1') + field('bike','Bike') + field('t2','T2') + field('run','Run')}</div>`, ['now','Continue'])}
-        ${step('now','Your times today','How long would this take you now? A guess is fine.',
+        ${step('now','Your times today','A guess is fine. It only shapes your plan. Your race prediction waits for real training and tests.',
           radios('level', LEVELS.map(l=>[l[0],l[1],l[3]]), 'choices three compact')
           + grid(tri('swimNow','Swim') + tri('bikeNow','Bike') + field('marNow','Marathon'))
           + `<details class="more"><summary>More, if you know it</summary>${grid(tri('ftp','FTP (watts)','number') + field('pace','Easy run pace (min/km)') + field('maxHr','Max heart rate','number','optional') + field('restHr','Resting heart rate','number','optional'))}</details>`, ['base','Continue'])}
@@ -4959,7 +5087,7 @@ countAll();
       </div>
       <div class="grid grid-2">
         ${card('Body', box('Age', p.age) + box('Sex', word(SEXES,p.sex)) + box('Height', p.height && p.height+' cm') + box('Weight', last && last.weight+' kg') + box('Goal weight', p.goalWeight && p.goalWeight+' kg') + box('Resting HR', p.restHr) + box(p.maxHr ? 'Max HR' : 'Max HR (estimate)', max && String(max)) + box('Easy HR up to', String(easyHrOf(p))))}
-        ${card('Fitness now', box('Easy pace', p.pace+'/km') + (d.swim ? box('Swim leg', short(p.swimNow)) + box('Bike leg', short(p.bikeNow)) + box('Marathon', short(p.marNow)) + box('FTP', currentFtp().w+' W') : box(d.label, short(p.marNow))))}
+        ${card('Your own estimate', box('Easy pace', p.pace+'/km') + (d.swim ? box('Swim leg', short(p.swimNow)) + box('Bike leg', short(p.bikeNow)) + box('Marathon', short(p.marNow)) + box('FTP', currentFtp().w+' W') : box(d.label, short(p.marNow))))}
         ${card('Your week', box('Hours', p.hours && p.hours+' h') + box('Long session', p.longDay) + (p.days ? `<div class="me-chips"><div class="label">Training days</div>${chips(p.days)}</div>` : '') + (p.gear ? `<div class="me-chips"><div class="label">Gear</div>${chips(p.gear)}</div>` : ''))}
         ${p.health ? `<div class="card"><h2>Health notes</h2><p class="me-note">${esc(p.health)}</p></div>` : ''}
       </div>`;
