@@ -1661,7 +1661,7 @@ function bikeNow(asOf){
   const long = longest ? `longest ride ${Math.round(longest)} km` : 'no long ride logged yet';
   if(test){
     const ftp = parseFloat(test.result), split = bikeSplitForWatts('nico', ftp*share);
-    if(split) return { sec:Math.round(split*1.03*penalty), good:true, basis:`FTP ${Math.round(ftp)} W (test ${fmtNiceDate(test.date)}), ${long}` };
+    if(split) return { sec:Math.round(split*1.03*penalty), good:!test.estimate, basis:`FTP ${Math.round(ftp)} W (${test.estimate ? 'your own figure, not tested yet' : `test ${fmtNiceDate(test.date)}`}), ${long}` };
   }
   if(rides.some(r=> r.watts)) return { sec:null, have:0, need:'Add an FTP or 20-minute test. Average watts of normal rides are not precise enough.' };
   const timed = rides.filter(r=> r.km>0);
@@ -2050,7 +2050,7 @@ function renderWeightChartPg(){
 
 function currentFtp(){
   const tests = DATA.nico.tests.filter(t=>/ftp/i.test(t.type||'') && t.date && parseFloat(t.result)>0).sort((a,b)=>a.date.localeCompare(b.date));
-  if(tests.length){ const t = tests[tests.length-1]; return { w:parseFloat(t.result), src:`FTP test, ${fmtNiceDate(t.date)}` }; }
+  if(tests.length){ const t = tests[tests.length-1]; return { w:parseFloat(t.result), src:`${t.estimate ? 'your own figure' : 'FTP test'}, ${fmtNiceDate(t.date)}` }; }
   const m = parseFloat(DATA.nico.metrics.ftp);
   if(m>0) return { w:m, src:'your estimate, not tested yet' };
   return { w:PROFILE.ftp, src:'your estimate' };
@@ -4011,7 +4011,7 @@ function renderRoad(){
   const el = document.getElementById('road');
   if(!el) return;
   const today = todayStr();
-  const tests = DATA.nico.tests.filter(t=>t.date).sort((a,b)=>a.date.localeCompare(b.date));
+  const tests = DATA.nico.tests.filter(t=>t.date && !t.estimate).sort((a,b)=>a.date.localeCompare(b.date));
   const next = tests.find(t=>t.date >= today && !t.result);
   el.innerHTML = tests.map(t=>{
     const s = roadSpec(t), date = parseDate(t.date).toLocaleDateString('en-GB', {day:'numeric', month:'short'});
@@ -4104,6 +4104,7 @@ document.getElementById('tw-week').addEventListener('click', e=>{
   if(open){ quickLog = open.dataset.ql || null; renderThisWeek(); }
 });
 document.getElementById('tw-week').addEventListener('submit', e=>{ e.preventDefault(); saveQuickLog(e.target); });
+
 
 
 
